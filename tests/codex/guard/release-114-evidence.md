@@ -15,3 +15,5 @@ The candidate updates the version in the two plugin manifests, `plugin.yaml`, th
 ## Outstanding
 
 The full package, guard, coverage and security gates, actual Codex interaction, remote CI, Git tag, published release and installed plugin upgrade are not proven by this lane. The final owner must run the repository's release checks on the combined source and documentation and verify the tool contract and user-visible behavior.
+
+On 2026-12-02 the completed documentation lane was transferred to the root agent after its reviewer stopped at a usage limit. The root agent narrowed the retry and unknown-checkout wording to match the implementation and documented Git hook/filter side effects.

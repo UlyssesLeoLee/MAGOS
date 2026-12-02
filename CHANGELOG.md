@@ -8,7 +8,7 @@ Release tag: `v1.1.4`.
 
 ### Added
 
-- **Codex lane creation.** `magos_open_lane` takes a repository, branch, worktree and manifest, checks and registers the lane, then creates it. When the initial Git scan times out, the operation retries with a bounded longer budget. A conflict is never overridden automatically. A blocked operation returns its reason and remedies, and a capable host can show them in a prompt.
+- **Codex lane creation.** `magos_open_lane` takes a repository, branch, worktree and manifest, checks and registers the lane, then creates it. Only an initial read-only preflight timeout is retried once with up to 180 seconds; the complete action is bounded to 240 seconds. A conflict is never overridden automatically. A blocked operation returns its reason and remedies, and a capable host can show them in a prompt. When checkout has an unknown outcome, the claim and files are retained for inspection. Git checkout may run the repository's hooks and filters, which may access the network.
 - **Bounded scan budgets.** The guard's `check` and `plan` accept `--budget-seconds` from 18 to 180 seconds; without the option their budget remains 18 seconds. Hook deadlines and approval rules do not change.
 
 ### Limits and upgrade
