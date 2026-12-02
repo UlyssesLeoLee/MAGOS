@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# @cypher schema=1 source_sha256=db255d390d2f1ee2eb94c9410265073cacce3f6985ac57b6d14d205f7c01e3ae
+# @cypher schema=1 source_sha256=445bb19ce60b16b02c73954682702f254a1223af8fc63ced2b143d7effd7337d
 # MERGE (self:File {path:"scripts/magos_guard.py"})
 # MERGE (git:Type {id:"scripts/magos_guard.py::Git",kind:"class"})
 # MERGE (gitRun:Symbol {id:"scripts/magos_guard.py::Git.run",kind:"method"})
@@ -4609,13 +4609,14 @@ class Lock:
         limit = time.monotonic() + float(os.environ.get("MAGOS_LOCK_TIMEOUT", LOCK_S))
         if self.deadline is not None:
             limit = min(limit, self.deadline)
+        last_error = ""
         while True:
             if self.cancelled and self.cancelled():
                 self.fh.close()
                 raise GitFail("CANCELLED", "lane creation was cancelled while waiting for the claim lock")
             if self.deadline is not None and time.monotonic() >= limit:
                 self.fh.close()
-                raise LockTimeout()
+                raise LockTimeout(last_error or "the shared deadline expired before the lock was acquired")
             try:
                 self.fh.seek(0)
                 if msvcrt:
@@ -4623,10 +4624,11 @@ class Lock:
                 else:
                     fcntl.flock(self.fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 return self
-            except OSError:
+            except OSError as err:
+                last_error = "errno=%s, winerror=%s: %s" % (err.errno, getattr(err, "winerror", None), str(err))
                 if time.monotonic() > limit:
                     self.fh.close()
-                    raise LockTimeout()
+                    raise LockTimeout(last_error)
                 time.sleep(0.05)
 
     def __exit__(self, *exc):
@@ -5060,8 +5062,9 @@ def plan_core(g, name, entries, write, amend, lang, target_arg=None, worktree=""
             drop_denials(g, fp=v["fingerprint"], lane=name, entries=raws if kept else None)  # the lane is planned: a new manifest answers every
             # record of the lane; the registered one (an override consumed, or a respelling) only the records of that manifest
             return v
-    except LockTimeout:
-        return deny("LOCK_TIMEOUT", message=T(lang, "lock", s=os.environ.get("MAGOS_LOCK_TIMEOUT", int(LOCK_S))), target=snap["target"])
+    except LockTimeout as err:
+        return deny("LOCK_TIMEOUT", message=T(lang, "lock", s=os.environ.get("MAGOS_LOCK_TIMEOUT", int(LOCK_S))),
+                    lock_diagnostic=str(err), target=snap["target"])
 
 
 def out_text(s):
@@ -8990,7 +8993,7 @@ def _lane_issue(code, lang, message, verdict=None, claim_registered=None):
         "CREATE_UNKNOWN": ("保留登记和现场；先核查分支与工作区的实际状态，再决定如何恢复。", "Keep the claim and files; inspect the branch and worktree before deciding how to recover."),
         "TARGET_CHANGED": ("目标分支已变化；核查登记和目标后重新规划。", "The target moved; inspect the claim and target before replanning."),
         "BUDGET_EXCEEDED": ("扫描仍超时；缩小清单、等待资源空闲后重试，或检查 Git 性能。", "The scan still timed out; narrow the manifest, retry when resources are free, or inspect Git performance."),
-        "LOCK_TIMEOUT": ("其他进程可能正在使用清单锁；MAGOS 无法确认持有者。等待其结束后可安全重试；不要删除锁文件或强制终止进程。", "Another process may hold the claim lock; MAGOS cannot identify its holder. Wait for it to finish and retry; do not delete the lock file or terminate a process."),
+        "LOCK_TIMEOUT": ("其他进程可能正在使用清单锁，也可能存在权限或文件系统问题；MAGOS 无法确认持有者。核查系统错误后可安全重试；不要删除锁文件或强制终止进程。", "Another process may hold the claim lock, or permissions or the filesystem may be at fault; MAGOS cannot identify its holder. Inspect the OS error and retry safely; do not delete the lock file or terminate a process."),
         "CANCELLED": ("操作已取消；如清单已登记，请先核查登记状态。", "The operation was cancelled; if a claim was registered, inspect it before retrying."),
     }
     default = ("检查给出的原因和仓库状态，解决后重试；不要忽略未知状态。", "Inspect the cause and repository state, then retry; do not ignore unknown state.")
@@ -9007,6 +9010,8 @@ def _lane_denied(g, branch, verdict, entries, lang, claim_registered=None):
     if verdict["code"] == "LOCK_TIMEOUT":
         message = ("等待清单锁超时，本次未完成登记；已有登记状态需要核查。" if lang == "zh"
                    else "Timed out waiting for the claim lock; this registration did not complete, and any existing claim needs inspection.")
+        if verdict.get("lock_diagnostic"):
+            message += (" 系统详情：" if lang == "zh" else " System detail: ") + _shown(verdict["lock_diagnostic"], 400)
     result = _lane_issue(verdict["code"], lang, message, verdict, claim_registered)
     record = denial_record(g, verdict.get("fingerprint"))
     newer = any(u.get("code") == "CLAIM_NEWER_FORMAT" for u in verdict.get("unknowns", []))
@@ -9186,6 +9191,8 @@ def open_lane(arguments, lang, cancelled=None):
         message = "%s: %s" % (type(err).__name__, err)
         if code == "LOCK_TIMEOUT":
             message = ("在 %s 阶段等待清单锁超时。" if lang == "zh" else "Timed out waiting for the claim lock during %s.") % stage
+            if str(err):
+                message += (" 系统详情：" if lang == "zh" else " System detail: ") + _shown(str(err), 400)
         return _lane_issue(code, lang, message, claim_registered=registered if stage != "plan" else None)
 
 

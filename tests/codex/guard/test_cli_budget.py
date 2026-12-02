@@ -1,4 +1,4 @@
-# @cypher schema=1 source_sha256=b481307c34dc6a11c207646c3474864c80c3d26483bef2f4cd5612432dee598f
+# @cypher schema=1 source_sha256=4c061b63b3a412813b4e71b7632d91980c9d83715e4bcaeffadc9e26ce699b66
 # MERGE (self:File {path:"tests/codex/guard/test_cli_budget.py"})
 # MERGE (fixtures:File {path:"tests/codex/guard/conftest.py"})
 # MERGE (guard:File {path:"scripts/magos_guard.py"})
@@ -32,6 +32,7 @@
 # MERGE (failedApproval:Symbol {id:"tests/codex/guard/test_cli_budget.py::test_failed_approval_does_not_retry_creation",kind:"test"})
 # MERGE (liveStale:Symbol {id:"tests/codex/guard/test_cli_budget.py::test_protection_dialog_binds_approval_to_real_record",kind:"test"})
 # MERGE (cancelApproval:Symbol {id:"tests/codex/guard/test_cli_budget.py::test_cancelled_approval_cannot_be_replayed",kind:"test"})
+# MERGE (lockDetails:Symbol {id:"tests/codex/guard/test_cli_budget.py::test_lock_timeout_reports_last_os_error_without_guessing_owner",kind:"test"})
 # MERGE (self)-[:IMPORTS]->(fixtures)
 # MERGE (self)-[:DEFINES]->(clock)
 # MERGE (self)-[:DEFINES]->(bounds)
@@ -63,6 +64,7 @@
 # MERGE (self)-[:DEFINES]->(failedApproval)
 # MERGE (self)-[:DEFINES]->(liveStale)
 # MERGE (self)-[:DEFINES]->(cancelApproval)
+# MERGE (self)-[:DEFINES]->(lockDetails)
 # MERGE (bounds)-[:TESTS]->(guard)
 # MERGE (scope)-[:TESTS]->(guard)
 # MERGE (slow)-[:TESTS]->(guard)
@@ -92,6 +94,7 @@
 # MERGE (failedApproval)-[:TESTS]->(guard)
 # MERGE (liveStale)-[:TESTS]->(guard)
 # MERGE (cancelApproval)-[:TESTS]->(guard)
+# MERGE (lockDetails)-[:TESTS]->(guard)
 # @endcypher
 """The optional CLI scan budget must not weaken MAGOS safety decisions."""
 from __future__ import annotations
@@ -444,6 +447,25 @@ def test_cancelled_approval_cannot_be_replayed(monkeypatch):
     server._answered({"id": dialog["id"], "result": {"action": "accept", "content": {"approve": True}}})
     assert calls == [1] and approvals == [] and server.pending is None
     assert json.loads(wire.getvalue().splitlines()[-1])["method"] == "notifications/cancelled"
+
+
+def test_lock_timeout_reports_last_os_error_without_guessing_owner(monkeypatch, tmp_path):
+    monkeypatch.setattr(G, "store", lambda g: str(tmp_path / "store"))
+    monkeypatch.setenv("MAGOS_LOCK_TIMEOUT", "0")
+
+    def denied(*args):
+        raise PermissionError(13, "lock access denied")
+
+    monkeypatch.setattr(G, "msvcrt", SimpleNamespace(locking=denied, LK_NBLCK=1, LK_UNLCK=2))
+    with pytest.raises(G.LockTimeout) as failure:
+        with G.Lock(object()):
+            pytest.fail("the lock must not be acquired")
+    assert "errno=13" in str(failure.value) and "lock access denied" in str(failure.value)
+    monkeypatch.setattr(G, "note_denial", lambda *args: None)
+    monkeypatch.setattr(G, "denial_record", lambda *args: None)
+    verdict = {"decision": "deny", "code": "LOCK_TIMEOUT", "lock_diagnostic": str(failure.value)}
+    result = G._lane_denied(None, "agent/new", verdict, [], "en")
+    assert "errno=13" in result["message"] and "cannot identify its holder" in result["remedies"][0]
 
 
 @pytest.mark.parametrize("code", ["LOCK_TIMEOUT", "BUDGET_EXCEEDED"])
