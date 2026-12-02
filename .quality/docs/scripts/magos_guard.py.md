@@ -453,7 +453,9 @@ The file holds eleven cooperating parts.
     asks the user in the host's own dialog (MCP elicitation) to approve one user-only command, then records the
     approval of part 9 and runs this guard's command with it in its own process. The section Codex approval (version
     1.0.8) states it. `magos_open_lane` also checks and registers a manifest and creates one lane, with bounded
-    retries, fresh protection checks and explicit unknown-outcome reporting.
+    retries, fresh protection checks and explicit unknown-outcome reporting. Its blocking dialog uses the same user-only approval
+    gate for a recorded conflict or branch-protection release; a protection entry changed since the dialog cannot be released.
+    Scan and claim-lock timeouts may be safely retried; the OS lock is never forcibly removed.
 11. **Branch protection.** `protect` (user-only) sets or lifts the protection of a named branch in
     `<git-common-dir>/magos/protected.json`, and `protect-show` reads it. The host hook refuses every write an agent
     makes to a protected branch through a hooked tool (commit, merge, pull, cherry-pick, revert, rebase, am, reset,

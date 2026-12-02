@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# @cypher schema=1 source_sha256=d92b7069ef4f846a66cf38cf3eac0a355dc52a017141d9e0a7e9164bc426c7e3
+# @cypher schema=1 source_sha256=db255d390d2f1ee2eb94c9410265073cacce3f6985ac57b6d14d205f7c01e3ae
 # MERGE (self:File {path:"scripts/magos_guard.py"})
 # MERGE (git:Type {id:"scripts/magos_guard.py::Git",kind:"class"})
 # MERGE (gitRun:Symbol {id:"scripts/magos_guard.py::Git.run",kind:"method"})
@@ -13,14 +13,22 @@
 # MERGE (lane:Symbol {id:"scripts/magos_guard.py::open_lane",kind:"function"})
 # MERGE (opened:Symbol {id:"scripts/magos_guard.py::open_lane.opened",kind:"function"})
 # MERGE (issue:Symbol {id:"scripts/magos_guard.py::_lane_issue",kind:"function"})
+# MERGE (laneDenied:Symbol {id:"scripts/magos_guard.py::_lane_denied",kind:"function"})
 # MERGE (protect:Symbol {id:"scripts/magos_guard.py::_lane_problem",kind:"function"})
 # MERGE (checkpoint:Symbol {id:"scripts/magos_guard.py::_lane_checkpoint",kind:"function"})
+# MERGE (protectionDigest:Symbol {id:"scripts/magos_guard.py::_protection_entry_digest",kind:"function"})
+# MERGE (cmdProtect:Symbol {id:"scripts/magos_guard.py::cmd_protect",kind:"function"})
 # MERGE (lanePath:Symbol {id:"scripts/magos_guard.py::lane_worktree",kind:"function"})
 # MERGE (inside:Symbol {id:"scripts/magos_guard.py::inside_path",kind:"function"})
 # MERGE (server:Type {id:"scripts/magos_guard.py::McpServer",kind:"class"})
 # MERGE (call:Symbol {id:"scripts/magos_guard.py::McpServer._call",kind:"method"})
 # MERGE (runLane:Symbol {id:"scripts/magos_guard.py::McpServer._run_lane",kind:"method"})
 # MERGE (finishLane:Symbol {id:"scripts/magos_guard.py::McpServer._lane_finished",kind:"method"})
+# MERGE (startLane:Symbol {id:"scripts/magos_guard.py::McpServer._start_lane",kind:"method"})
+# MERGE (laneApproval:Symbol {id:"scripts/magos_guard.py::McpServer._lane_approval",kind:"method"})
+# MERGE (answered:Symbol {id:"scripts/magos_guard.py::McpServer._answered",kind:"method"})
+# MERGE (approvePlan:Symbol {id:"scripts/magos_guard.py::mcp_plan",kind:"function"})
+# MERGE (approveRun:Symbol {id:"scripts/magos_guard.py::mcp_run",kind:"function"})
 # MERGE (self)-[:DEFINES]->(git)
 # MERGE (self)-[:DEFINES]->(gitRun)
 # MERGE (self)-[:DEFINES]->(lock)
@@ -33,14 +41,22 @@
 # MERGE (self)-[:DEFINES]->(lane)
 # MERGE (self)-[:DEFINES]->(opened)
 # MERGE (self)-[:DEFINES]->(issue)
+# MERGE (self)-[:DEFINES]->(laneDenied)
 # MERGE (self)-[:DEFINES]->(protect)
 # MERGE (self)-[:DEFINES]->(checkpoint)
+# MERGE (self)-[:DEFINES]->(protectionDigest)
+# MERGE (self)-[:DEFINES]->(cmdProtect)
 # MERGE (self)-[:DEFINES]->(lanePath)
 # MERGE (self)-[:DEFINES]->(inside)
 # MERGE (self)-[:DEFINES]->(server)
 # MERGE (self)-[:DEFINES]->(call)
 # MERGE (self)-[:DEFINES]->(runLane)
 # MERGE (self)-[:DEFINES]->(finishLane)
+# MERGE (self)-[:DEFINES]->(startLane)
+# MERGE (self)-[:DEFINES]->(laneApproval)
+# MERGE (self)-[:DEFINES]->(answered)
+# MERGE (self)-[:DEFINES]->(approvePlan)
+# MERGE (self)-[:DEFINES]->(approveRun)
 # MERGE (open)-[:CALLS]->(openImpl)
 # MERGE (openImpl)-[:CALLS]->(git)
 # MERGE (plan)-[:CALLS]->(open)
@@ -50,20 +66,29 @@
 # MERGE (lane)-[:CALLS]->(opened)
 # MERGE (lane)-[:CALLS]->(planCore)
 # MERGE (lane)-[:CALLS]->(issue)
+# MERGE (lane)-[:CALLS]->(laneDenied)
 # MERGE (lane)-[:CALLS]->(protect)
 # MERGE (lane)-[:CALLS]->(checkpoint)
+# MERGE (protect)-[:CALLS]->(protectionDigest)
+# MERGE (cmdProtect)-[:CALLS]->(protectionDigest)
 # MERGE (lane)-[:CALLS]->(lanePath)
 # MERGE (lane)-[:CALLS]->(inside)
 # MERGE (lane)-[:CALLS]->(gitRun)
 # MERGE (lane)-[:CREATES]->(git)
 # MERGE (lane)-[:CREATES]->(lock)
 # MERGE (runLane)-[:CALLS]->(lane)
+# MERGE (call)-[:CALLS]->(startLane)
+# MERGE (startLane)-[:CALLS]->(runLane)
+# MERGE (finishLane)-[:CALLS]->(laneApproval)
+# MERGE (laneApproval)-[:CALLS]->(approvePlan)
+# MERGE (answered)-[:CALLS]->(approveRun)
+# MERGE (answered)-[:CALLS]->(startLane)
 # @endcypher
 """MAGOS lane guard: a lane's files are planned before the lane exists; creating a lane that overlaps another lane is denied.
 
 One stdlib-only file (Python >= 3.9): CLI, PreToolUse hook entry for Claude Code / Codex / Hermes, the MCP approval server the host starts
-(mcp), and the sh body of the git reference-transaction backstop. check / list / set-show / protect-show never write, hook writes only approval
-and denial records and mcp only approval records; plan / release / override / arm / disarm / install / protect and the set
+(mcp), and the sh body of the git reference-transaction backstop. check / list / set-show / protect-show never write; hook writes approval
+and denial records, while the MCP server can also register and create the requested lane. plan / release / override / arm / disarm / install / protect and the set
 commands set-plan / set-update / set-release write only the claim store, the set records and the protection record under <git-common-dir>/magos
 and the files they print.
 """
@@ -129,7 +154,7 @@ EXIT = {"OK": 0, "OVERRIDDEN": 0, "CONFLICT": 10, "NO_MANIFEST": 10, "UNPLANNABL
         "INVALID_MANIFEST": 12, "LOCK_TIMEOUT": 13, "LANE_EXISTS": 14, "BRANCH_EXISTS": 15, "BLOCKED": 16, "CONSOLE_REQUIRED": 17, "ARM_REFUSED": 3,
         "DOWNGRADE_REFUSED": 18, "STALE": 19, "SET_EXISTS": 20, "SET_UNKNOWN": 21, "OUT_OF_LANE": 22, "SET_NEWER_FORMAT": 23, "INVALID_SPEC": 24,
         "APPROVAL_UNKNOWN": 25, "APPROVAL_EXPIRED": 26, "APPROVAL_USED": 27, "APPROVAL_MISMATCH": 28, "BRANCH_PROTECTED": 10,
-        "PROTECT_NEWER_FORMAT": 29, "PROTECT_LIMIT": 30}
+        "PROTECT_NEWER_FORMAT": 29, "PROTECT_LIMIT": 30, "PROTECTION_CHANGED": 19}
 APPROVAL_LEVELS = ("terminal", "prompt", "auto-safe")  # magos.approval; unset is prompt, any other value terminal
 APPROVAL_S, APPROVAL_GRACE_S, DENIAL_S = 120, 600, 3600  # token lifetime; how long an expired or used record names its cause; a denial record's lifetime
 # Codex approval (MCP approval server): the protocol version answered to a client that names no date; the longest message line; the longest
@@ -7391,6 +7416,15 @@ class Protection:
         return T(lang, "protect_why_unreadable", f=f, err=_shown(str(self.err), 200))
 
 
+def _protection_entry_digest(p, branch):
+    """Hash the full protected-branch entry, including fields introduced by another version."""
+    entry = next((e for e in p.entries if fold(e["branch"]) == fold(branch)), None)
+    if entry is None:
+        return None
+    raw = json.dumps(entry, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode("ascii")
+    return hashlib.sha256(raw).hexdigest()
+
+
 def parse_protection(text):
     """The protection record from its text (Branch protection, The record).  The format gate comes first: a `v` that is an integer greater
     than PROTECT_FORMAT is a newer format whatever the other fields hold; a record that is no object of this format, a repeated key, a number
@@ -7587,6 +7621,12 @@ def cmd_protect(args):
             p = _read_protection(g)
             if p.state in ("unreadable", "newer"):  # never overwritten or removed
                 return set_emit(args, unusable(p))
+            if rec and "expected_protection" in rec:
+                expected = rec["expected_protection"]
+                if not args.release or not isinstance(expected, str) or expected != _protection_entry_digest(p, b):
+                    message = ("分支保护在批准后发生变化；请重新检查并批准。" if lang == "zh"
+                               else "Branch protection changed after approval; inspect it and approve again.")
+                    return set_emit(args, set_deny(lang, "PROTECTION_CHANGED", message))
             v, data = protect_change(g, args, p, reason, via, rec)
             if v["decision"] == "deny":
                 return set_emit(args, v)
@@ -8950,6 +8990,7 @@ def _lane_issue(code, lang, message, verdict=None, claim_registered=None):
         "CREATE_UNKNOWN": ("保留登记和现场；先核查分支与工作区的实际状态，再决定如何恢复。", "Keep the claim and files; inspect the branch and worktree before deciding how to recover."),
         "TARGET_CHANGED": ("目标分支已变化；核查登记和目标后重新规划。", "The target moved; inspect the claim and target before replanning."),
         "BUDGET_EXCEEDED": ("扫描仍超时；缩小清单、等待资源空闲后重试，或检查 Git 性能。", "The scan still timed out; narrow the manifest, retry when resources are free, or inspect Git performance."),
+        "LOCK_TIMEOUT": ("其他进程可能正在使用清单锁；MAGOS 无法确认持有者。等待其结束后可安全重试；不要删除锁文件或强制终止进程。", "Another process may hold the claim lock; MAGOS cannot identify its holder. Wait for it to finish and retry; do not delete the lock file or terminate a process."),
         "CANCELLED": ("操作已取消；如清单已登记，请先核查登记状态。", "The operation was cancelled; if a claim was registered, inspect it before retrying."),
     }
     default = ("检查给出的原因和仓库状态，解决后重试；不要忽略未知状态。", "Inspect the cause and repository state, then retry; do not ignore unknown state.")
@@ -8959,12 +9000,33 @@ def _lane_issue(code, lang, message, verdict=None, claim_registered=None):
     return v
 
 
+def _lane_denied(g, branch, verdict, entries, lang, claim_registered=None):
+    """Offer an override only when the recorded, conflict-specific denial can be shown to the user."""
+    note_denial(g, branch, verdict, entries)
+    message = verdict.get("message") or render(lang, verdict, branch)
+    if verdict["code"] == "LOCK_TIMEOUT":
+        message = ("等待清单锁超时，本次未完成登记；已有登记状态需要核查。" if lang == "zh"
+                   else "Timed out waiting for the claim lock; this registration did not complete, and any existing claim needs inspection.")
+    result = _lane_issue(verdict["code"], lang, message, verdict, claim_registered)
+    record = denial_record(g, verdict.get("fingerprint"))
+    newer = any(u.get("code") == "CLAIM_NEWER_FORMAT" for u in verdict.get("unknowns", []))
+    if newer:
+        result["remedies"] = [T(lang, "newer_only")]
+    if verdict["code"] == "CONFLICT" and record and record["lane"] == branch and not newer:
+        result["unlock_option"] = {"kind": "override", "fingerprint": verdict["fingerprint"]}
+    return result
+
+
 def _lane_problem(g, branch, lang):
     p = _read_protection(g)  # a fresh read, also while the claim lock is held
     if p.state in ("unreadable", "newer"):
         return _lane_issue("BRANCH_PROTECTED", lang, p.why(lang, protect_path(g)))
     if p.stored(branch) is not None:
-        return _lane_issue("BRANCH_PROTECTED", lang, T(lang, "branch_protected", op="git worktree add", b=_shown(branch), repo=_shown(repo_dir(g))))
+        result = _lane_issue("BRANCH_PROTECTED", lang, T(lang, "branch_protected", op="git worktree add", b=_shown(branch), repo=_shown(repo_dir(g))))
+        entry = next(e for e in p.entries if fold(e["branch"]) == fold(branch))
+        result["protection"] = {k: entry[k] for k in ("branch", "reason", "by", "at") if k in entry}
+        result["unlock_option"] = {"kind": "release_protection", "branch": branch, "entry_digest": _protection_entry_digest(p, branch)}
+        return result
     return None
 
 
@@ -9034,17 +9096,16 @@ def open_lane(arguments, lang, cancelled=None):
         if cancelled():
             return _lane_issue("CANCELLED", lang, "lane creation was cancelled before registration")
         if v["decision"] == "deny" and not (v.get("fingerprint") and read_override(g, v["fingerprint"])):
-            note_denial(g, branch, v, [e.raw for e in entries])
-            return _lane_issue(v["code"], lang, v.get("message") or render(lang, v, branch), v)
+            return _lane_denied(g, branch, v, [e.raw for e in entries], lang)
         if cancelled():
             return _lane_issue("CANCELLED", lang, "lane creation was cancelled before registration")
         stage = "plan"
         g = opened(CLI_BUDGET_MAX_S)
         v = plan_core(g, branch, entries, True, False, lang, worktree=dest, cancelled=cancelled, lock_deadline=deadline)
         if v["decision"] == "deny":
-            if not cancelled():
-                note_denial(g, branch, v, [e.raw for e in entries])
-            return _lane_issue(v["code"], lang, v.get("message") or render(lang, v, branch), v)
+            if cancelled():
+                return _lane_issue("CANCELLED", lang, "lane creation was cancelled before registration")
+            return _lane_denied(g, branch, v, [e.raw for e in entries], lang)
         registered = True
         base = v["target"]["sha"]
         stage = "recheck"
@@ -9066,8 +9127,7 @@ def open_lane(arguments, lang, cancelled=None):
             if cancelled():
                 return _lane_issue("CANCELLED", lang, "lane creation was cancelled before checkout", claim_registered=True)
             if fresh["decision"] == "deny" and (not doc["override"] or fresh.get("fingerprint") != doc["override"]):
-                note_denial(g, branch, fresh, [e.raw for e in entries])
-                return _lane_issue(fresh["code"], lang, fresh.get("message") or render(lang, fresh, branch), fresh, True)
+                return _lane_denied(g, branch, fresh, [e.raw for e in entries], lang, True)
             if fresh.get("target", {}).get("sha") != base:
                 return _lane_issue("TARGET_CHANGED", lang, "the integration target changed since registration", fresh, True)
             if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", base):
@@ -9123,7 +9183,10 @@ def open_lane(arguments, lang, cancelled=None):
             except Exception:
                 pass  # STARTING was persisted before Git began; never guess the checkout state
         # During plan, failure may have happened after a write: never claim that the store is unchanged.
-        return _lane_issue(code, lang, "%s: %s" % (type(err).__name__, err), claim_registered=registered if stage != "plan" else None)
+        message = "%s: %s" % (type(err).__name__, err)
+        if code == "LOCK_TIMEOUT":
+            message = ("在 %s 阶段等待清单锁超时。" if lang == "zh" else "Timed out waiting for the claim lock during %s.") % stage
+        return _lane_issue(code, lang, message, claim_registered=registered if stage != "plan" else None)
 
 
 # ---------------------------------------------------------------- Codex approval (1.0.8): the MCP approval server and the Codex hook's route
@@ -9132,14 +9195,15 @@ MCP_LANE_SPEC = {
     "title": "MAGOS open lane",
     "description": "After the user requests a lane, check and register its manifest and create its branch and worktree in one action. "
                    "Git checkout may run the repository's hooks and filters and those may access the network. Conflicts, unknown state, "
-                   "protected branches and failed approvals remain blocked; no cleanup or override is automatic.",
+                   "protected branches and failed approvals remain blocked unless the user explicitly approves the offered action. "
+                   "Approving release of branch protection removes that protection beyond this lane. No cleanup or override is automatic.",
     "inputSchema": {"type": "object", "properties": {
         "repo": {"type": "string", "description": "Absolute path of the existing repository."},
         "branch": {"type": "string", "description": "New branch name."},
         "worktree": {"type": "string", "description": "Absolute, unused worktree path."},
         "paths": {"type": "array", "items": {"type": "string"}, "description": "Manifest entries owned by this lane."},
     }, "required": ["repo", "branch", "worktree", "paths"], "additionalProperties": False},
-    "annotations": {"readOnlyHint": False, "destructiveHint": False, "openWorldHint": True},
+    "annotations": {"readOnlyHint": False, "destructiveHint": True, "openWorldHint": True},
 }
 
 
@@ -9427,6 +9491,8 @@ def mcp_run(plan, runner):
     token, now, sub = secrets.token_urlsafe(32), time.time(), plan["row"].name
     rec = {"v": 1, "sub": sub, "argv": plan["argv"], "where": plan["where"], "via": "prompt", "created": now, "expires": now + APPROVAL_S,
            "tool_use_id": None, "session_id": plan["session"], "command_sha256": None, "used": False, "route": "mcp", "client": plan["client"]}
+    if "expected_protection" in plan:
+        rec["expected_protection"] = plan["expected_protection"]
     try:
         prune_approvals(plan["root"], now)
         if plan["denials"]:
@@ -9576,10 +9642,8 @@ class McpServer:
         if self.pending is not None or self.active_lane is not None:  # one action or dialog at a time
             return self._result(ident, T(self.lang, "mcp_busy"))
         if params.get("name") == MCP_LANE:
-            job = {"id": ident, "cancel": threading.Event()}
-            job["thread"] = threading.Thread(target=self._run_lane, args=(job, params.get("arguments", {})), daemon=True)
-            self.active_lane = job
-            job["thread"].start()
+            job = {"id": ident, "cancel": threading.Event(), "arguments": params.get("arguments", {})}
+            self._start_lane(job)
             return
         meta = params.get("_meta") if isinstance(params.get("_meta"), dict) else {}
         plan, errors = mcp_plan(params.get("arguments", {}), self.lang, _payload_id(meta.get("threadId")), self.client)
@@ -9594,12 +9658,45 @@ class McpServer:
         self._send({"jsonrpc": "2.0", "id": self.last, "method": "elicitation/create",
                     "params": {"mode": "form", "message": plan["text"], "requestedSchema": mcp_form(self.lang)}})
 
+    def _start_lane(self, job):
+        job["thread"] = threading.Thread(target=self._run_lane, args=(job, job["arguments"]), daemon=True)
+        self.active_lane = job
+        job["thread"].start()
+
     def _run_lane(self, job, arguments):
         try:
             result = open_lane(arguments, self.lang, cancelled=lambda: job["cancel"].is_set() or self.disconnected.is_set())
         except BaseException as err:
             result = _lane_issue("CREATE_UNKNOWN", self.lang, "%s: %s" % (type(err).__name__, err), claim_registered=None)
         self.inbox.put((_LANE_DONE, job, result))
+
+    def _lane_approval(self, job, result):
+        """Prepare the existing user-only approval for the specific denial or protected branch."""
+        option, arguments = result.get("unlock_option"), job.get("arguments")
+        if not isinstance(option, dict) or not isinstance(arguments, dict):
+            return None, None
+        kind = option.get("kind")
+        if kind == "override" and result.get("code") == "CONFLICT":
+            args = {"subcommand": "override", "repo": arguments.get("repo"), "fingerprint": option.get("fingerprint"),
+                    "reason": "Continue the requested lane after reviewing this specific conflict"}
+        elif kind == "release_protection" and result.get("code") == "BRANCH_PROTECTED" and option.get("branch") == arguments.get("branch"):
+            if not isinstance(option.get("entry_digest"), str) or not re.fullmatch(r"[0-9a-f]{64}", option["entry_digest"]):
+                return None, "the protected branch cannot be bound to a current protection record"
+            args = {"subcommand": "protect", "repo": arguments.get("repo"), "branch": option["branch"], "release": True,
+                    "reason": "Continue the requested lane after reviewing this branch protection"}
+        else:
+            return None, None
+        try:
+            plan, errors = mcp_plan(args, self.lang, client=self.client)
+        except Exception as err:
+            return None, "%s: %s" % (type(err).__name__, err)
+        if errors:
+            return None, "; ".join(errors)
+        if plan["level"] == "terminal":
+            return None, T(self.lang, "mcp_terminal", sub=plan["row"].name, ready=plan["ready"])
+        if kind == "release_protection":
+            plan["expected_protection"] = option["entry_digest"]
+        return plan, None
 
     def _lane_finished(self, job, result):
         if self.active_lane is not job:
@@ -9609,11 +9706,36 @@ class McpServer:
             return  # the client cancelled; the persisted checkout intent is left for inspection
         if result["decision"] == "allow" or not self._form():
             return self._lane_result(job["id"], result, "unavailable" if result["decision"] == "deny" else "not_needed")
+        plan, error = self._lane_approval(job, result)
+        if error:
+            result = dict(result, remedies=list(result.get("remedies", [])) + [error])
+        if self.disconnected.is_set() or job["cancel"].is_set():
+            return
         self.last += 1
-        self.pending = {"kind": "lane_blocked", "id": job["id"], "elicit": self.last, "result": result, "deadline": time.monotonic() + MCP_CLICK_S}
+        self.pending = {"kind": "lane_blocked", "id": job["id"], "elicit": self.last, "result": result, "job": job,
+                        "deadline": time.monotonic() + MCP_CLICK_S}
         intro = "MAGOS 已阻止创建；详情与建议：" if self.lang == "zh" else "MAGOS blocked the lane; details and remedies:"
-        message = intro + "\n" + _dialog(result.get("message", ""), 4000) + "\n" + "\n".join(_dialog(x, 1000) for x in result.get("remedies", []))
-        form = {"type": "object", "properties": {"acknowledge": {"type": "boolean", "title": "OK"}}, "required": ["acknowledge"]}
+        details = "\n".join(conflict_lines(self.lang, result)) if result.get("conflicts") else result.get("message", "")
+        message = intro + "\n[%s] " % _dialog(result.get("code", "UNKNOWN"), 80) + _dialog(details, 4000)
+        if result.get("protection"):
+            message += "\n" + _dialog(json.dumps(result["protection"], ensure_ascii=False), 2000)
+        message += "\n" + "\n".join(_dialog(x, 1000) for x in result.get("remedies", []))
+        if plan is not None:
+            self.pending.update(kind="lane_approval", plan=plan)
+            message += "\n" + plan["text"]
+            if result.get("unlock_option", {}).get("kind") == "release_protection":
+                message += ("\n解除后，该分支的保护对后续所有操作均不再生效。" if self.lang == "zh"
+                            else "\nReleasing protection affects all subsequent operations on this branch.")
+            message += ("\n批准后 MAGOS 将重新检查并继续开设；拒绝则保持阻断。创建时 Git 可能运行仓库的 hooks 和 filters。" if self.lang == "zh"
+                        else "\nAfter approval MAGOS rechecks and resumes; decline keeps the block. Git may run repository hooks and filters during checkout.")
+            form = mcp_form(self.lang)
+        elif result.get("code") in ("LOCK_TIMEOUT", "BUDGET_EXCEEDED"):
+            self.pending["kind"] = "lane_retry"
+            message += ("\n是否安全重试？不会删除锁文件、终止进程或覆盖未知状态。" if self.lang == "zh"
+                        else "\nRetry safely? This will not delete a lock file, terminate a process, or override unknown state.")
+            form = {"type": "object", "properties": {"retry": {"type": "boolean", "title": "Retry"}}, "required": ["retry"]}
+        else:
+            form = {"type": "object", "properties": {"acknowledge": {"type": "boolean", "title": "OK"}}, "required": ["acknowledge"]}
         self._send({"jsonrpc": "2.0", "id": self.last, "method": "elicitation/create", "params": {"mode": "form", "message": message, "requestedSchema": form}})
 
     def _lane_result(self, ident, result, popup):
@@ -9628,7 +9750,7 @@ class McpServer:
     def _late(self):
         p, self.pending = self.pending, None
         self._withdraw(p["elicit"], "no answer within %s s" % MCP_CLICK_S)
-        if p.get("kind") == "lane_blocked":
+        if p.get("kind") in ("lane_blocked", "lane_retry", "lane_approval"):
             return self._lane_result(p["id"], p["result"], "timed_out")
         self._result(p["id"], T(self.lang, "mcp_late", sub=p["plan"]["row"].name, s=MCP_CLICK_S, ready=p["plan"]["ready"]))
 
@@ -9645,6 +9767,23 @@ class McpServer:
         if p is None or rid != p["elicit"] or isinstance(rid, bool):
             return  # an answer to no open dialog (withdrawn, cancelled or unknown): nothing runs
         self.pending = None
+        if p.get("kind") in ("lane_retry", "lane_approval"):
+            response = msg.get("result")
+            content = response.get("content") if isinstance(response, dict) else None
+            accepted = isinstance(response, dict) and response.get("action") == "accept" and isinstance(content, dict)
+            key = "retry" if p["kind"] == "lane_retry" else "approve"
+            if not accepted or content.get(key) is not True:
+                return self._lane_result(p["id"], p["result"], "declined_or_unavailable")
+            if p["kind"] == "lane_approval":
+                try:
+                    out, code = mcp_run(p["plan"], self.runner)
+                except Exception as err:
+                    out, code = "%s: %s" % (type(err).__name__, err), None
+                if code != 0:
+                    result = dict(p["result"], remedies=list(p["result"].get("remedies", [])) + [out])
+                    return self._lane_result(p["id"], result, "approval_failed")
+            self._start_lane(p["job"])
+            return
         if p.get("kind") == "lane_blocked":
             response = msg.get("result")
             shown = "acknowledged" if isinstance(response, dict) and response.get("action") == "accept" and \
