@@ -1256,9 +1256,11 @@ Mutate only when needed.
 
 ## 车道守卫
 
+- **Codex 一次创建。**插件的 `magos_open_lane` 工具接收仓库、分支、工作树和文件清单，检查并登记后创建该车道；扫描超时会在有限预算内重试。若仍被阻断，工具返回原因和处理建议；宿主支持时还可显示提示。冲突不会自动覆盖；需要覆盖时仍须由你批准。Codex 的 `never` 策略可能自动拒绝交互提示。这个工具属于 Codex 的 MCP 路径，不表示其他宿主都有同样的按钮。
+
 MAGOS 带有车道守卫（`scripts/magos_guard.py`）：创建分支或工作树之前，新车道要修改的文件必须先登记成清单（`plan`）；计划修改的文件与其他分支、工作树或已登记的车道重叠时，创建会被拒绝，并列出每一个冲突的车道。已有车道只会被读取：没有任何钩子会阻止已有车道里的写入、提交或合并。代理遵守的契约见 `references/lane-split.md`；安装、升级与已知限制见 `references/installation.md`。
 
-- **在哪里生效。**Claude Code 插件会启用 PreToolUse 钩子（`hooks/hooks.json` 用 `sh` 调用 `hooks/run-guard`，再由它运行 `scripts/magos_guard.py`），作用于在 Claude Code 里打开的每个仓库。Codex 的插件安装不会启用钩子，只带来批准服务器 `magos`（`mcp.json`）。Codex 的钩子来自 `py -3 scripts/magos_guard.py install --host codex`（macOS / Linux 用 `python3`）：把它打印的条目合并进 `~/.codex/hooks.json`，并在 Codex 的 `/hooks` 里信任一次；`install` 还会生成并打印 `[mcp_servers.magos]` 条目（`guard/generated/codex-mcp.toml`），只有没有装插件的 Codex 才需要把它写进配置，它从不改 Codex 的配置。插件启动的服务器使用中文文本；`install` 打印的条目会传入 `MAGOS_LANG`，沿用你的钩子的语言。在 Codex 里，代理可以在你勾选 Approve 并点 Accept 之后经工具 `magos_approve` 替你运行这条 `install`。Hermes 的插件自己运行守卫，没有要合并的条目：`hermes plugins update magos` 并重启 Hermes 之后，它的两个 `pre_tool_call` 回调对每一次 `terminal` 调用运行守卫，用户专属命令在 Hermes 自己的批准提示里批准；`install --host hermes` 用于没有安装插件的 Hermes，它生成的 `hooks:` 条目拒绝每一条用户专属命令，装了插件之后请把这条条目删掉。在某个仓库里运行 `arm` 后，Git 的 `reference-transaction` 兜底会否决任何工具用 git 创建的、没有清单的新分支。
+- **在哪里生效。**Claude Code 插件会启用 PreToolUse 钩子（`hooks/hooks.json` 用 `sh` 调用 `hooks/run-guard`，再由它运行 `scripts/magos_guard.py`），作用于在 Claude Code 里打开的每个仓库。Codex 的插件安装不会启用钩子，带来 MCP 服务器 `magos`（`mcp.json`）。Codex 的钩子来自 `py -3 scripts/magos_guard.py install --host codex`（macOS / Linux 用 `python3`）：把它打印的条目合并进 `~/.codex/hooks.json`，并在 Codex 的 `/hooks` 里信任一次；`install` 还会生成并打印 `[mcp_servers.magos]` 条目（`guard/generated/codex-mcp.toml`），只有没有装插件的 Codex 才需要把它写进配置，它从不改 Codex 的配置。插件启动的服务器使用中文文本；`install` 打印的条目会传入 `MAGOS_LANG`，沿用你的钩子的语言。在 Codex 里，代理可以在你勾选 Approve 并点 Accept 之后经工具 `magos_approve` 替你运行这条 `install`。Hermes 的插件自己运行守卫，没有要合并的条目：`hermes plugins update magos` 并重启 Hermes 之后，它的两个 `pre_tool_call` 回调对每一次 `terminal` 调用运行守卫，用户专属命令在 Hermes 自己的批准提示里批准；`install --host hermes` 用于没有安装插件的 Hermes，它生成的 `hooks:` 条目拒绝每一条用户专属命令，装了插件之后请把这条条目删掉。在某个仓库里运行 `arm` 后，Git 的 `reference-transaction` 兜底会否决任何工具用 git 创建的、没有清单的新分支。
 - **模式。**AUTO（默认）：命名的工作树创建总是需要清单，只建分支的创建仅在已有其他车道时需要，所以在只有一个工作树、没有未合并分支的仓库里，只建分支的创建不受影响。ARMED（`arm` 之后）：每个新分支都需要清单，钩子与 Git 都检查。OFF：`git config --local magos.guard off`，关闭该仓库的宿主钩子；已 `arm` 的仓库里 Git 兜底不受影响。
 - **关闭。**`git config --local magos.guard off`（单个仓库），`claude plugin disable magos`（整个 Claude Code 插件），或在宿主进程的环境里设置 `MAGOS_GUARD=off`（它同样关闭 Hermes 插件的回调；`hermes plugins disable magos` 也会停掉它们）。这三种都只关闭宿主钩子，不动 Git 兜底：已 `arm` 的仓库，请让 `disarm` 运行把它撤掉（代理先问你，你在宿主自己的批准提示里点一下批准（Claude Code、Codex、Hermes）；也可以在自己的终端里运行）。
 - **要求。**Python 3.9+（钩子启动器在 POSIX 上依次找 `python3`、`py -3`、`python`；在 Windows 的 Git Bash 里依次找 `py -3`、`python3`、`python`；在 Windows 的 cmd 上依次找 `py -3`、`python`、`python.bat`、`python.cmd`）与 Git 2.36+（其他 MAGOS 命令需要 Git 2.30+）；`magos_guard.py doctor` 会检查两者，`magos_guard.py version` 输出正在运行的守卫版本。
@@ -1340,12 +1342,12 @@ Claude Code 也可以在终端里执行：`claude plugin marketplace add Ulysses
 从 1.0.1 起，每个发布都有标签 `v<版本号>`（见 `CHANGELOG.md`）；1.0.0 没有标签，不要安装或固定它；标签 `v1.0` 是插件化与改号之前的 3.4.0 版 Skill，不是插件版本，也不要固定到它。上面的命令跟随默认分支；要停留在某个版本：
 
 ```bash
-claude plugin marketplace add UlyssesLeoLee/MAGOS@v1.1.3    # 然后：claude plugin install magos@magos
-git clone --branch v1.1.3 https://github.com/UlyssesLeoLee/MAGOS ~/.claude/skills/magos
-hermes plugins install UlyssesLeoLee/MAGOS --ref <v1.1.3 的 40 位 commit SHA> --enable    # 已经安装过 MAGOS 时加 --force
+claude plugin marketplace add UlyssesLeoLee/MAGOS@v1.1.4    # 然后：claude plugin install magos@magos
+git clone --branch v1.1.4 https://github.com/UlyssesLeoLee/MAGOS ~/.claude/skills/magos
+hermes plugins install UlyssesLeoLee/MAGOS --ref <v1.1.4 的 40 位 commit SHA> --enable    # 已经安装过 MAGOS 时加 --force
 ```
 
-固定版本收不到之后的修复，包括守卫的安全修复：请关注 `CHANGELOG.md` 并移动固定点。标签的 commit SHA 是 `git ls-remote https://github.com/UlyssesLeoLee/MAGOS refs/tags/v1.1.3 "refs/tags/v1.1.3^{}"` 输出里 `refs/tags/v1.1.3^{}` 那一行的 SHA（没有这一行时取 `refs/tags/v1.1.3` 那一行）。Hermes 把带 `--ref` 的安装记为固定：`hermes plugins update magos` 会拒绝它，不带 `--ref` 的 `hermes plugins install UlyssesLeoLee/MAGOS --force` 会重装原来固定的提交。移动固定点用 `--ref <新的 SHA> --force --enable`；要重新跟随默认分支，先 `hermes plugins remove magos`，再 `hermes plugins install UlyssesLeoLee/MAGOS --enable`。细节以及如何固定 Codex 与同步脚本安装，见 `references/installation.md`。
+固定版本收不到之后的修复，包括守卫的安全修复：请关注 `CHANGELOG.md` 并移动固定点。标签的 commit SHA 是 `git ls-remote https://github.com/UlyssesLeoLee/MAGOS refs/tags/v1.1.4 "refs/tags/v1.1.4^{}"` 输出里 `refs/tags/v1.1.4^{}` 那一行的 SHA（没有这一行时取 `refs/tags/v1.1.4` 那一行）。Hermes 把带 `--ref` 的安装记为固定：`hermes plugins update magos` 会拒绝它，不带 `--ref` 的 `hermes plugins install UlyssesLeoLee/MAGOS --force` 会重装原来固定的提交。移动固定点用 `--ref <新的 SHA> --force --enable`；要重新跟随默认分支，先 `hermes plugins remove magos`，再 `hermes plugins install UlyssesLeoLee/MAGOS --enable`。细节以及如何固定 Codex 与同步脚本安装，见 `references/installation.md`。
 
 ### Claude Code：clone 到 Skill 目录
 
