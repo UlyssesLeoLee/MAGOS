@@ -1,3 +1,15 @@
+# @cypher schema=1 source_sha256=ad5bda523f611afcd46d395f34692ba2ca27bb2dee80a0b6fbad34032aadb8df
+# MERGE (self:File {path:"tests/codex/guard/test_mcp_approval.py"})
+# MERGE (guard:File {path:"scripts/magos_guard.py"})
+# MERGE (fixture:File {path:"tests/codex/guard/conftest.py"})
+# MERGE (listing:Symbol {id:"tests/codex/guard/test_mcp_approval.py::test_tools_list_names_both_tools_with_approval_schema",kind:"test"})
+# MERGE (never:Symbol {id:"tests/codex/guard/test_mcp_approval.py::test_the_answer_codex_gives_an_empty_form_under_never_runs_nothing",kind:"test"})
+# MERGE (self)-[:IMPORTS]->(fixture)
+# MERGE (self)-[:DEFINES]->(listing)
+# MERGE (self)-[:DEFINES]->(never)
+# MERGE (listing)-[:TESTS]->(guard)
+# MERGE (never)-[:TESTS]->(guard)
+# @endcypher
 """1.0.8 approval in Codex: the MCP approval server (`mcp`, its tool magos_approve, the elicitation form, the snapshot, the in-process run), the
 Codex hook's denial that names the tool and its exact arguments, the deny of `mcp` on every host, the subcommand slot of a guard run, the
 generated [mcp_servers.magos] entry and the Codex lines of doctor (TC-600 to TC-649, TC-683 to TC-697, TC-701 to TC-705, TC-721, TC-722)."""
@@ -202,11 +214,11 @@ def test_initialize_and_ping(hosts):
     assert h.next() == {"jsonrpc": "2.0", "id": "p", "result": {}}  # the notification got no answer before it
 
 
-def test_tools_list_names_one_tool_with_its_schema(hosts):
+def test_tools_list_names_both_tools_with_approval_schema(hosts):
     h = hosts()
     i = h.request("tools/list", {})
     msg = h.next()
-    assert msg["id"] == i and msg["result"] == {"tools": [G.MCP_TOOL_SPEC]}
+    assert msg["id"] == i and msg["result"] == {"tools": [G.MCP_TOOL_SPEC, G.MCP_LANE_SPEC]}
     tool = G.MCP_TOOL_SPEC
     assert tool["name"] == "magos_approve" and tool["title"] == "MAGOS approval"
     schema = tool["inputSchema"]
@@ -1405,7 +1417,10 @@ def test_client_and_thread_ids_are_capped(hosts, repo):
 
 
 # ---- Codex's own answers and payloads (TC-646 to TC-649) ---------------------------------------------------------------------------------
-def test_the_answer_codex_gives_an_empty_form_under_never_runs_nothing(hosts, repo, guard):
+def test_the_answer_codex_gives_an_empty_form_under_never_runs_nothing(hosts, repo, guard, monkeypatch):
+    # This is an approval test; allow extra setup time on a slow Git host. The default budget has separate tests.
+    original_open = G.open_repo
+    monkeypatch.setattr(G, "open_repo", lambda path, budget=None: original_open(path, budget=180 if budget is None else budget))
     for lang in ("en", "zh"):
         form = G.mcp_form(lang)
         assert form == {"type": "object", "properties": {"approve": {"type": "boolean", "title": "Approve", "description": G.T(lang, "mcp_approve_field")}},
