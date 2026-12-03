@@ -426,7 +426,7 @@ The file holds eleven cooperating parts.
    rename or copy (`git branch -m/-M/-c/-C`) writes the new ref outside a reference transaction, so the git layer does
    not see it; the host hook denies it in every option spelling (bundled short options and abbreviated long options
    included).
-7. **Version, installer and doctor.** `GUARD_VERSION` is the single version constant of the guard (1.1.3) and equals
+7. **Version, installer and doctor.** `GUARD_VERSION` is the single version constant of the guard (1.1.4) and equals
    the package version. `version` reports the running guard; `install` keeps the user-level copy that the Codex hook
    (and the Hermes hook when it cannot run the Hermes plugin's own launcher) runs, records where the copy came from in
    `VERSION.json` on every install and appends to `<guard home>/audit.log`; `doctor` checks the interpreter, Git, the
@@ -449,10 +449,13 @@ The file holds eleven cooperating parts.
    runs the guard and Hermes asks the same question in its own approval prompt; the section Hermes approval (version
    1.0.8) states it. The section Approval routes (version 1.0.8) compares the routes of the three hosts.
 10. **MCP approval server.** `mcp` is an MCP server over stdio that the host starts (Codex, from the root `mcp.json`
-    of the MAGOS plugin or from its own configuration); no tool command may start it. Its one tool, `magos_approve`,
+    of the MAGOS plugin or from its own configuration); no tool command may start it. Its `magos_approve` tool
     asks the user in the host's own dialog (MCP elicitation) to approve one user-only command, then records the
     approval of part 9 and runs this guard's command with it in its own process. The section Codex approval (version
-    1.0.8) states it.
+    1.0.8) states it. `magos_open_lane` also checks and registers a manifest and creates one lane, with bounded
+    retries, fresh protection checks and explicit unknown-outcome reporting. Its blocking dialog uses the same user-only approval
+    gate for a recorded conflict or branch-protection release; a protection entry changed since the dialog cannot be released.
+    Scan and claim-lock timeouts may be safely retried; the OS lock is never forcibly removed.
 11. **Branch protection.** `protect` (user-only) sets or lifts the protection of a named branch in
     `<git-common-dir>/magos/protected.json`, and `protect-show` reads it. The host hook refuses every write an agent
     makes to a protected branch through a hooked tool (commit, merge, pull, cherry-pick, revert, rebase, am, reset,
@@ -2355,7 +2358,7 @@ can start at, so reading a command stays linear in the number of its words howev
 In Codex the user approves a user-only subcommand (`override`, `arm`, `disarm`, `install`, `protect`) in Codex's own dialog: the
 user ticks `Approve`, then accepts. The route is the guard's MCP approval server, the subcommand `mcp`: Codex starts it,
 from the root `mcp.json` of the MAGOS plugin or from the `[mcp_servers.magos]` entry that `install --host codex`
-prints, and the agent calls its one tool `magos_approve`. The server asks the user through MCP elicitation and, only
+prints, and the agent calls its `magos_approve` tool. The server asks the user through MCP elicitation and, only
 on an Accept with `Approve` ticked, records a one-time approval (Approval (version 1.0.7), Token and store) and runs
 this guard's command with it. Codex's PreToolUse hooks have no `ask`, so the Codex hook denies every user-only
 command; its text names the tool, the exact arguments and the command for a real terminal. A real terminal stays valid
@@ -2367,7 +2370,7 @@ works without that hook.
 
 ### The tool
 
-- `tools/list` holds one tool, `magos_approve`, with the title `MAGOS approval` and the annotations `readOnlyHint`,
+- `tools/list` holds `magos_approve` and `magos_open_lane`. `magos_approve` has the title `MAGOS approval` and the annotations `readOnlyHint`,
   `destructiveHint` and `openWorldHint` false. Its input schema has `additionalProperties` false and requires
   `subcommand`:
   - `subcommand`: `override`, `arm`, `disarm`, `install` or `protect`;

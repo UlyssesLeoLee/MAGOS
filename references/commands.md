@@ -1,8 +1,10 @@
 # Explicit Command Contracts
 
-This reference defines the command-layer behavior for `multi-agent-git-orchestrator` v1.1.3.
+This reference defines the command-layer behavior for `multi-agent-git-orchestrator` v1.1.4.
 
 These are **semantic command intents**. Canonical names use a leading `/`. A host may expose them as slash commands, palette actions, prompt aliases, or plain-text invocations. If slash commands are unsupported, accept the same name without `/`. The behavior must remain the same.
+
+The lane guard CLI's `check` and `plan` subcommands accept an optional `--budget-seconds N` (integer 18–180, default 18) for slow Git scans. This is a guard CLI option, not an option of the nine semantic commands. It keeps a single bounded deadline and does not change Hook or approval behavior; see `lane-split.md`.
 
 ## Argument and Help Behavior
 
