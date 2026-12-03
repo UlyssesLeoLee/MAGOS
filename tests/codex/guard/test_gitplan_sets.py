@@ -1,3 +1,10 @@
+# @cypher schema=1 source_sha256=5bb9b3f97782a7d5d84a7082f4f41de390145f6f6072e077be241b43df2ccc82
+# MERGE (self:File {path:"tests/codex/guard/test_gitplan_sets.py"})
+# MERGE (guard:File {path:"scripts/magos_guard.py"})
+# MERGE (gitFailures:Symbol {id:"tests/codex/guard/test_gitplan_sets.py::test_git_failures_fail_closed_and_rev_list_is_local",kind:"test"})
+# MERGE (self)-[:DEFINES]->(gitFailures)
+# MERGE (gitFailures)-[:TESTS]->(guard)
+# @endcypher
 """1.0.4 sets: `set-plan` (the spec, the record, the lane claims and the integration claim, the registration under the claim lock), `set-update`
 (the transitions of a lane and the conditions of ready and integrated), `set-show` (the record and the view derived from the repository, with the
 drift), `set-release` (the gates and the removal of the claims), the plain `plan` and `release` refusing the claims of a set, the exit codes and
@@ -2858,7 +2865,18 @@ def test_git_failures_fail_closed_and_rev_list_is_local(demo, guard, tmp_path, m
     tree = ast.parse(Path(G.__file__).read_text(encoding="utf-8"))
     worktree_calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and getattr(n.func, "attr", "") in ("run", "text") and n.args
                       and isinstance(n.args[0], ast.Constant) and n.args[0].value == "worktree"]
-    assert worktree_calls and all(len(n.args) > 1 and isinstance(n.args[1], ast.Constant) and n.args[1].value == "list" for n in worktree_calls)  # `worktree` only as `worktree list`
+    assert worktree_calls and all(len(n.args) > 1 and isinstance(n.args[1], ast.Constant) and n.args[1].value in ("list", "add")
+                                  for n in worktree_calls)
+    assert any(n.args[1].value == "list" for n in worktree_calls)
+    additions = [n for n in worktree_calls if n.args[1].value == "add"]
+    assert len(additions) == 1
+    creation = additions[0]
+    open_lane = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "open_lane")
+    assert any(n is creation for n in ast.walk(open_lane))
+    assert isinstance(creation.func.value, ast.Name) and creation.func.value.id == "creation" and creation.func.attr == "run"
+    expected_args = [ast.Constant(value="worktree"), ast.Constant(value="add"), ast.Constant(value="-b"), ast.Name(id="branch", ctx=ast.Load()),
+                     ast.Constant(value="--"), ast.Name(id="dest", ctx=ast.Load()), ast.Name(id="base", ctx=ast.Load())]
+    assert [ast.dump(n, include_attributes=False) for n in creation.args] == [ast.dump(n, include_attributes=False) for n in expected_args]
 
 
 def test_a_twelve_lane_spec_is_registered_within_the_budget(tmp_path, guard, monkeypatch):
