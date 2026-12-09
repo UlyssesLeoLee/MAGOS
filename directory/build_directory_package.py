@@ -1,5 +1,5 @@
 import shutil, pathlib, re, sys
-SRC = pathlib.Path(r"E:\MAGOS")
+SRC = pathlib.Path(__file__).resolve().parent.parent
 OUT = SRC / "directory" / "magos"
 if OUT.exists():
     shutil.rmtree(OUT)
