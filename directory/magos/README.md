@@ -18,4 +18,6 @@ Write commands preview by default and act only when invoked explicitly with `--a
 The full MAGOS package (lane guard hook, MCP server, `/GitPlan`, `/GitProtect`) lives in the repository root:
 https://github.com/UlyssesLeoLee/MAGOS
 
+To add the lane guard to your own Claude Code settings, see `references/guard-setup.md`.
+
 Licensed under Apache-2.0.
