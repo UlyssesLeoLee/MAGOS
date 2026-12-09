@@ -34,7 +34,7 @@ If `--help` is present, even with other arguments, answer from the inline Usage 
 
 ## Explicit invocation only
 
-A semantic match or automatic skill selection is not authorization to write. Claude Code keeps the model from invoking this adapter through `disable-model-invocation: true` in its frontmatter, and Codex disables implicit selection for it through `agents/openai.yaml`; Hermes has no per-skill switch, so this rule applies there by instruction. An explicit invocation is the user's `/git-integrate` command (Hermes renders it as "The user has invoked the "git-integrate" skill" followed by the arguments) or `$git-integrate` in Codex. With a plugin install, the user's `/magos:git-integrate` (Hermes) or `$magos:git-integrate` (Codex) is the same explicit invocation; Claude Code hides this adapter, and there the user's `/magos:GitIntegrate` command is the explicit invocation. If this adapter was selected without such an invocation, do not integrate; offer the command instead.
+A semantic match or automatic skill selection is not authorization to write. Claude Code keeps the model from invoking this adapter through `disable-model-invocation: true` in its frontmatter. An explicit invocation is the user's `/git-integrate` command (Hermes renders it as "The user has invoked the "git-integrate" skill" followed by the arguments) or `$git-integrate` in Codex. With a plugin install, the user's `/magos:git-integrate` (Hermes) or `$magos:git-integrate` (Codex) is the same explicit invocation; Claude Code hides this adapter, and there the user's `/magos:GitIntegrate` command is the explicit invocation. If this adapter was selected without such an invocation, do not integrate; offer the command instead.
 
 ## Shared files
 

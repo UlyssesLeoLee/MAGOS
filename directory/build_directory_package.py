@@ -1,186 +1,258 @@
-import shutil, pathlib, re, sys
+"""Build directory/magos/, the instructions-only plugin folder submitted to the plugin directory.
+
+Run from anywhere: python directory/build_directory_package.py
+Every edit is anchored on text, not on line numbers, and fails loudly when its anchor is missing or ambiguous.
+The folder is built beside the old one and swapped in only after it passes its own checks.
+"""
+import json
+import pathlib
+import re
+import shutil
+import sys
+
 SRC = pathlib.Path(__file__).resolve().parent.parent
-OUT = SRC / "directory" / "magos"
-if OUT.exists():
-    shutil.rmtree(OUT)
-OUT.mkdir(parents=True)
-KEEP = ["recon", "analyze", "recommend", "integrate", "cleanup", "converge", "sweep"]
-NAMES = {"recon": "GitRecon", "analyze": "GitAnalyze", "recommend": "GitRecommend", "integrate": "GitIntegrate", "cleanup": "GitCleanup", "converge": "GitConverge", "sweep": "GitSweep"}
+DIRECTORY = SRC / "directory"
+OUT = DIRECTORY / "magos"
+NEW = DIRECTORY / "magos.new"
+OLD = DIRECTORY / "magos.old"
+TEMPLATES = DIRECTORY / "templates"
 
-def w(rel, text):
-    p = OUT / rel
-    p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(text, encoding="utf-8", newline="\n")
+COMMANDS = {
+    "recon": "GitRecon", "analyze": "GitAnalyze", "recommend": "GitRecommend", "integrate": "GitIntegrate",
+    "cleanup": "GitCleanup", "converge": "GitConverge", "sweep": "GitSweep",
+}
+REFERENCES = ["reconnaissance", "branch-strategy", "decision-matrix", "handoff-and-state", "design-rationale"]
+ACCEPTED_SUFFIXES = {".md", ".json", ".png"}
+MAX_TEXT_BYTES = 500 * 1024
+BANNED = re.compile(r"magos_guard\.py|lane-split|installation\.md|pressure-tests|\bGitPlan\b|\bGitProtect\b|openai\.yaml|plugin\.yaml")
+# Intentional mentions: the README and the guide point at the full package on GitHub.
+BANNED_ALLOWED_IN = {"README.md", "references/guard-setup.md"}
 
-def rd(rel):
+
+class BuildError(Exception):
+    pass
+
+
+def read_source(rel):
     return (SRC / rel).read_text(encoding="utf-8")
 
-# plugin manifest + icon + license
-w(".claude-plugin/plugin.json", """{
-  "name": "magos",
-  "version": "1.1.4",
-  "description": "Multi-Agent Git Orchestrator (MAGOS): the orchestrator skill and seven explicit Git commands (GitRecon, GitAnalyze, GitRecommend, GitIntegrate, GitCleanup, GitConverge, GitSweep) that inspect, plan, integrate, clean up and converge branches and worktrees for coding agents. Instructions only: no hooks, scripts or servers.",
-  "author": {
-    "name": "Ulysses Leo Lee"
-  },
-  "repository": "https://github.com/UlyssesLeoLee/MAGOS",
-  "license": "Apache-2.0",
-  "keywords": ["git", "worktree", "multi-agent", "branch", "merge"]
-}
-""")
-shutil.copyfile(SRC / ".claude-plugin/icon.png", OUT / ".claude-plugin/icon.png")
-shutil.copyfile(SRC / "LICENSE", OUT / "LICENSE")
 
-# commands and skills
-for k in KEEP:
-    n = NAMES[k]
-    (OUT / "commands").mkdir(parents=True, exist_ok=True); (OUT / f"skills/git-{k}").mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(SRC / f"commands/{n}.md", OUT / f"commands/{n}.md")
-    shutil.copyfile(SRC / f"skills/git-{k}/SKILL.md", OUT / f"skills/git-{k}/SKILL.md")
-orch = rd("skills/git-orchestrator/SKILL.md")
-orch = orch.replace("(Git 2.36+ for the lane guard) ", "").replace("The nine explicit commands", "The seven explicit commands")
-w("skills/git-orchestrator/SKILL.md", orch)
+def write(root, rel, text):
+    path = root / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8", newline="\n")
 
-# root SKILL.md
-lines = rd("SKILL.md").split("\n")
-def chk(n, prefix):
-    assert lines[n-1].startswith(prefix), (n, lines[n-1][:60])
-drop = set()
-repl = {}
-chk(5, "compatibility:"); repl[5] = 'compatibility: "Requires Git 2.30+ or harness-native workspace isolation; intended for Agent Skills-compatible coding agents."'
-for n, p in [(65, "| `/GitPlan`"), (66, "| `/GitProtect`"), (79, "| `/GitPlan"), (80, "| `/GitProtect"), (94, "- `/GitPlan`"), (95, "- `/GitPlan`"), (96, "- `/GitProtect`"), (204, "- plan the new lane's files first"), (238, "In Codex, when the plugin"), (352, "- delete a lane that holds")]:
-    chk(n, p); drop.add(n)
-chk(68, "All three hosts"); repl[68] = "Install the package as the Claude Code plugin `magos`: the commands appear as `/magos:GitRecon` and so on, and the skills under `skills/` load with the plugin. Plugin hosts never load this root file as a skill, so the plugin carries `skills/git-orchestrator`, an entry skill with this description that reads this file. See `references/commands.md` **Host Adapter Contract** for argument passing and file resolution."
-chk(97, "- All nine commands"); repl[97] = lines[96].replace("All nine commands", "All seven commands")
-chk(113, "10. **A lane's files"); repl[113] = "10. **A lane's files are planned before the lane exists.** Before creating a branch or worktree, list the files the lane will own and compare them with the open branches and worktrees; a lane that overlaps another is split or sequenced first. Existing lanes are never stopped."
-chk(351, "- create a branch or worktree without"); repl[351] = "- bypass or edit repository safety configuration (`core.hooksPath`, `GIT_CONFIG_*`, `.git/hooks`) on your own: the user decides;"
-chk(367, "For planning lane files"); repl[367] = lines[366].replace("For planning lane files and the creation guard, read `references/lane-split.md`. ", "")
-out = []
-for i, l in enumerate(lines, 1):
-    if i in drop: continue
-    out.append(repl.get(i, l))
-w("SKILL.md", "\n".join(out))
 
-# references
-for r in ["reconnaissance", "branch-strategy", "decision-matrix", "handoff-and-state", "design-rationale"]:
-    w(f"references/{r}.md", rd(f"references/{r}.md"))
-cm = rd("references/commands.md").split("\n")
-assert cm[644].startswith("## 8. GitPlan"), cm[644]
-w("references/commands.md", "\n".join(cm[:644]).rstrip("\n") + "\n")
-print("built")
+def edit(text, old, new, count=1, where=""):
+    found = text.count(old)
+    if found != count:
+        raise BuildError(f"{where}: expected {count} occurrence(s) of {old[:70]!r}, found {found}")
+    return text.replace(old, new)
 
-# post-process references/commands.md and design-rationale.md (guard-free wording)
-p = OUT / "references/commands.md"
-L = p.read_text(encoding="utf-8").split("\n")
-def sub(n, prefix, new):
-    assert L[n-1].startswith(prefix), (n, L[n-1][:50])
-    L[n-1] = new
-def cut(n, old, new=""):
-    assert old in L[n-1], (n, old)
-    L[n-1] = L[n-1].replace(old, new)
-assert L[6].startswith("The lane guard CLI")
-L[6] = None
-cut(11, "All nine commands", "All seven commands")
-cut(13, "All nine commands", "All seven commands")
-sub(33, "- Codex adapters", "- `git-integrate`, `git-cleanup`, `git-converge` and `git-sweep` refuse to write unless invoked explicitly.")
-cut(34, ", `GitPlan` must not register a plan, create a branch or worktree, merge, or release a set (preview only), and `GitProtect` must not set or lift a protection (`--status` only).", ".")
-cut(34, "`GitSweep` must not merge, delete, or push.", "and `GitSweep` must not merge, delete, or push.")
-cut(64, "; when the lane guard is installed, add `magos_guard.py list` (open claims)")
-cut(117, "; include the lane's guard manifest (`magos_guard.py list`) when the guard is installed")
-cut(176, "; when the lane guard is installed, base lane advice on its open claims (`magos_guard.py list`)")
-L[231] = None  # step 9 (guard release) removed
-cut(372, ", or holds an open lane-guard claim (`magos_guard.py list`: `planned` or `active`)")
-cut(410, " (where the lane guard is armed, register the branch first with `magos_guard.py plan`, see `references/lane-split.md`)")
-cut(413, " (where the lane guard is armed, register the branch first with `magos_guard.py plan`)")
-L = [x for x in L if x is not None]
-p.write_text("\n".join(L), encoding="utf-8", newline="\n")
-d = OUT / "references/design-rationale.md"
-t = d.read_text(encoding="utf-8")
-t = t.replace(", `plugin.yaml`, `SKILL.md` `metadata.version` and the lane guard's `GUARD_VERSION`)", " and `SKILL.md` `metadata.version`)")
-d.write_text(t, encoding="utf-8", newline="\n")
 
-# short README
-w("README.md", """# MAGOS (Multi-Agent Git Orchestrator)
+def line_index(lines, prefix, where, count=1):
+    hits = [i for i, line in enumerate(lines) if line.startswith(prefix)]
+    if len(hits) != count:
+        raise BuildError(f"{where}: expected {count} line(s) starting {prefix[:60]!r}, found {len(hits)}")
+    return hits
 
-Instructions-only Claude Code plugin: an orchestrator skill plus seven explicit Git commands for branch and worktree
-coordination between coding agents. It ships Markdown only: no hooks, scripts, servers or downloads.
 
-| Command | Purpose |
-|---|---|
-| `/magos:GitRecon` | Read-only survey of branches, worktrees, HEAD, ahead/behind, dirty state and risks |
-| `/magos:GitAnalyze` | Judge whether a branch or worktree is safe to merge, rebase, cherry-pick or delete |
-| `/magos:GitRecommend` | Recommend the next Git or multi-agent step from the real repository state |
-| `/magos:GitIntegrate` | Integrate a reviewed branch through the approval and freshness gates |
-| `/magos:GitCleanup` | Preview, then remove merged or abandoned branches and worktrees |
-| `/magos:GitConverge` | Merge finished lanes into one integration branch |
-| `/magos:GitSweep` | Converge, then delete merged remote branches one at a time |
+def drop_lines(lines, prefix, where, count=1):
+    hits = set(line_index(lines, prefix, where, count))
+    return [line for i, line in enumerate(lines) if i not in hits]
 
-Write commands preview by default and act only when invoked explicitly with `--apply`. Every command accepts `--help` and `--lang <language>`.
 
-The full MAGOS package (lane guard hook, MCP server, `/GitPlan`, `/GitProtect`) lives in the repository root:
-https://github.com/UlyssesLeoLee/MAGOS
+def replace_line(lines, prefix, new, where):
+    (i,) = line_index(lines, prefix, where)
+    lines = list(lines)
+    lines[i] = new if isinstance(new, str) else new(lines[i])
+    return lines
 
-To add the lane guard to your own Claude Code settings, see `references/guard-setup.md`.
 
-Licensed under Apache-2.0.
-""")
+def build_manifest():
+    root_manifest = json.loads(read_source(".claude-plugin/plugin.json"))
+    manifest = {
+        "name": root_manifest["name"],
+        "version": root_manifest["version"],
+        "description": (
+            "Multi-Agent Git Orchestrator (MAGOS): the orchestrator skill and seven explicit Git commands "
+            "(GitRecon, GitAnalyze, GitRecommend, GitIntegrate, GitCleanup, GitConverge, GitSweep) that inspect, "
+            "plan, integrate, clean up and converge branches and worktrees for coding agents. "
+            "Instructions only: no hooks, scripts or servers."
+        ),
+        "author": root_manifest["author"],
+        "repository": root_manifest["repository"],
+        "license": root_manifest["license"],
+        "keywords": root_manifest["keywords"],
+    }
+    return json.dumps(manifest, indent=2, ensure_ascii=False) + "\n"
 
-# guard setup guide (instructions only; the guard itself stays in the GitHub repository)
-w("references/guard-setup.md", """# Optional: the MAGOS lane guard
 
-This plugin is instructions only. It ships no hooks, scripts or servers, so nothing here stops an agent from creating
-an overlapping branch or worktree. The full MAGOS package adds that enforcement: the **lane guard**, a `PreToolUse` hook
-that refuses to create a branch or worktree until its planned file manifest is registered and does not overlap another
-lane's. It also adds `/GitPlan` and `/GitProtect`. The guard is not part of this plugin; you add it yourself.
+def build_root_skill():
+    where = "SKILL.md"
+    lines = read_source("SKILL.md").split("\n")
+    lines = replace_line(lines, "compatibility:", 'compatibility: "Requires Git 2.30+ or harness-native workspace isolation; intended for Agent Skills-compatible coding agents."', where)
+    for prefix, count in [("| `/GitPlan", 2), ("| `/GitProtect", 2), ("- `/GitPlan`", 2), ("- `/GitProtect`", 1),
+                          ("- plan the new lane's files first", 1), ("In Codex, when the plugin offers", 1),
+                          ("- delete a lane that holds an open guard claim", 1)]:
+        lines = drop_lines(lines, prefix, where, count)
+    lines = replace_line(lines, "All three hosts", "Install the package as the Claude Code plugin `magos`: the commands appear as `/magos:GitRecon` and so on, and the skills under `skills/` load with the plugin. Plugin hosts never load this root file as a skill, so the plugin carries `skills/git-orchestrator`, an entry skill with this description that reads this file. See `references/commands.md` **Host Adapter Contract** for argument passing and file resolution.", where)
+    lines = replace_line(lines, "- All nine commands", lambda s: edit(s, "All nine commands", "All seven commands", where=where), where)
+    lines = replace_line(lines, "10. **A lane's files", "10. **A lane's files are planned before the lane exists.** Before creating a branch or worktree, list the files the lane will own and compare them with the open branches and worktrees; a lane that overlaps another is split or sequenced first. Existing lanes are never stopped.", where)
+    lines = replace_line(lines, "- create a branch or worktree without", "- bypass or edit repository safety configuration (`core.hooksPath`, `GIT_CONFIG_*`, `.git/hooks`) on your own: the user decides;", where)
+    lines = replace_line(lines, "For planning lane files", lambda s: edit(s, "For planning lane files and the creation guard, read `references/lane-split.md`. ", "", where=where), where)
+    return "\n".join(lines)
 
-## 1. Get the guard
 
-Take the full package from https://github.com/UlyssesLeoLee/MAGOS and follow `references/installation.md` there.
-The guard needs Python 3.9 or later and Git 2.36 or later. Read the scripts before you run them: they run on your
-machine with your permissions.
+def build_commands_reference():
+    where = "references/commands.md"
+    lines = read_source("references/commands.md").split("\n")
+    (cut_at,) = line_index(lines, "## 8. GitPlan", where)
+    lines = lines[:cut_at]
+    while lines and not lines[-1].strip():
+        lines.pop()
+    lines = drop_lines(lines, "The lane guard CLI", where)
+    lines = drop_lines(lines, "9. When the lane guard is installed, run `magos_guard.py release", where)
+    for prefix in ("| Codex |", "| Agent Plugins client |", "| Hermes |"):
+        lines = drop_lines(lines, prefix, where)
+    lines = replace_line(lines, "Host entry points are", "Host entry point: Claude Code `/GitRecon` (use the corresponding command name for the other six). Append the same arguments after the entry point.", where)
+    lines = replace_line(lines, "- Codex adapters set", "- `git-integrate`, `git-cleanup`, `git-converge` and `git-sweep` refuse to write unless invoked explicitly.", where)
+    lines = replace_line(lines, "- An installed package must contain", "- An installed package must contain `SKILL.md`, every file under `references/`, and every `skills/git-*/SKILL.md`, laid out exactly as in this folder, so that the relative paths above resolve.", where)
+    text = "\n".join(lines)
+    for old, new, count in [
+        ("All nine commands", "All seven commands", 2),
+        (" (marketplace install through `.claude-plugin/marketplace.json`, or a clone in `~/.claude/skills/magos`)", "", 1),
+        (", `GitPlan` must not register a plan, create a branch or worktree, merge, or release a set (preview only), and `GitProtect` must not set or lift a protection (`--status` only).", ".", 1),
+        ("`GitSweep` must not merge, delete, or push.", "and `GitSweep` must not merge, delete, or push.", 1),
+        ("; when the lane guard is installed, add `magos_guard.py list` (open claims)", "", 1),
+        ("; include the lane's guard manifest (`magos_guard.py list`) when the guard is installed", "", 1),
+        ("; when the lane guard is installed, base lane advice on its open claims (`magos_guard.py list`)", "", 1),
+        (", or holds an open lane-guard claim (`magos_guard.py list`: `planned` or `active`)", "", 1),
+        (" (where the lane guard is armed, register the branch first with `magos_guard.py plan`, see `references/lane-split.md`)", "", 1),
+        (" (where the lane guard is armed, register the branch first with `magos_guard.py plan`)", "", 1),
+    ]:
+        text = edit(text, old, new, count, where)
+    return text + "\n"
 
-## 2. Register the hook in your own Claude Code settings
 
-Add this to `~/.claude/settings.json` (all repositories) or to a project's `.claude/settings.json`. Replace
-`<GUARD_DIR>` with the folder where you put the full package.
+def build_design_rationale():
+    where = "references/design-rationale.md"
+    text = read_source(where)
+    text = edit(text, "(`plugin.json`, `.claude-plugin/plugin.json`, `plugin.yaml`, `SKILL.md` `metadata.version` and the lane guard's `GUARD_VERSION`)", "(`.claude-plugin/plugin.json` and `SKILL.md` `metadata.version`)", where=where)
+    text = edit(text, " in this file, `pressure-tests.md`, and the tests name", " in this file name", where=where)
+    text = edit(text, " (and `package/agent-plugin` checks it)", "", where=where)
+    paragraphs = text.split("\n\n")
+    kept = [p for p in paragraphs if not p.startswith("Some hosts show only a prefix.")]
+    if len(kept) != len(paragraphs) - 1:
+        raise BuildError(f"{where}: host-prefix paragraph not found exactly once")
+    return "\n\n".join(kept)
 
-```json
-{
-  "hooks": {
-    "PreToolUse": [
-      {
-        "matcher": "^EnterWorktree$",
-        "hooks": [
-          { "type": "command", "command": "sh \\"<GUARD_DIR>/hooks/run-guard\\" --strict hook claude pre-tool", "timeout": 25 }
-        ]
-      },
-      {
-        "matcher": "^(Bash|PowerShell|Monitor|Agent|Task|Workflow)$",
-        "hooks": [
-          { "type": "command", "command": "sh \\"<GUARD_DIR>/hooks/run-guard\\" hook claude pre-tool", "timeout": 25 }
-        ]
-      }
-    ]
-  }
-}
-```
 
-The first entry blocks worktree creation when the guard cannot run (`--strict`); the second warns instead of blocking.
-The upstream `hooks/hooks.json` carries a longer matcher that also covers MCP shell tools; copy it from there if you
-need it.
+WRITE_SKILL_TAIL = ", and Codex disables implicit selection for it through `agents/openai.yaml`; Hermes has no per-skill switch, so this rule applies there by instruction."
 
-## 3. Use it
 
-Register a lane before creating it, as the guard's `plan` subcommand describes in the upstream
-`references/lane-split.md`. Opt a repository out with `git config --local magos.guard off`.
+def build_skill(key):
+    where = f"skills/git-{key}/SKILL.md"
+    text = read_source(where)
+    if key in ("cleanup", "converge", "integrate", "sweep"):
+        text = edit(text, WRITE_SKILL_TAIL, ".", where=where)
+    return text
 
-## Without the guard
 
-The commands in this plugin still work. Before you create a branch or worktree, list the files the lane will own and
-compare them with the open branches and worktrees by hand (`git worktree list`, `git branch -vv`).
-""")
+def build_orchestrator():
+    where = "skills/git-orchestrator/SKILL.md"
+    text = read_source(where)
+    text = edit(text, "(Git 2.36+ for the lane guard) ", "", where=where)
+    return edit(text, "The nine explicit commands", "The seven explicit commands", where=where)
 
-print("post-processed")
-t = d.read_text(encoding="utf-8")
-t = t.replace(" in this file, `pressure-tests.md`, and the tests name", " in this file name")
-d.write_text(t, encoding="utf-8", newline="\n")
+
+def check_output(root):
+    problems = []
+    text_bytes = 0
+    for path in sorted(root.rglob("*")):
+        if not path.is_file():
+            continue
+        rel = path.relative_to(root).as_posix()
+        if path.suffix.lower() not in ACCEPTED_SUFFIXES and rel != "LICENSE":
+            problems.append(f"file type not accepted: {rel}")
+        if path.suffix.lower() == ".png":
+            continue
+        text_bytes += path.stat().st_size
+        body = path.read_text(encoding="utf-8")
+        if rel not in BANNED_ALLOWED_IN and (hit := BANNED.search(body)):
+            problems.append(f"{rel}: stale reference {hit.group(0)!r}")
+        if path.suffix.lower() == ".json":
+            json.loads(body)
+    if text_bytes > MAX_TEXT_BYTES:
+        problems.append(f"text is {text_bytes} bytes, over {MAX_TEXT_BYTES}")
+    all_markdown = "".join(p.read_text(encoding="utf-8") for p in root.rglob("*.md"))
+    for ref in sorted(set(re.findall(r"references/([a-z-]+\.md)", all_markdown))):
+        if not (root / "references" / ref).exists() and ref not in ("installation.md", "lane-split.md"):
+            problems.append(f"missing reference file: references/{ref}")
+    if problems:
+        raise BuildError("output check failed:\n  " + "\n  ".join(problems))
+    return text_bytes
+
+
+def build(root):
+    write(root, ".claude-plugin/plugin.json", build_manifest())
+    shutil.copyfile(SRC / ".claude-plugin/icon.png", root / ".claude-plugin/icon.png")
+    shutil.copyfile(SRC / "LICENSE", root / "LICENSE")
+    for key, name in COMMANDS.items():
+        write(root, f"commands/{name}.md", read_source(f"commands/{name}.md"))
+        write(root, f"skills/git-{key}/SKILL.md", build_skill(key))
+    write(root, "skills/git-orchestrator/SKILL.md", build_orchestrator())
+    write(root, "SKILL.md", build_root_skill())
+    for ref in REFERENCES:
+        if ref == "design-rationale":
+            write(root, f"references/{ref}.md", build_design_rationale())
+        else:
+            write(root, f"references/{ref}.md", read_source(f"references/{ref}.md"))
+    write(root, "references/commands.md", build_commands_reference())
+    write(root, "README.md", (TEMPLATES / "README.md").read_text(encoding="utf-8"))
+    write(root, "references/guard-setup.md", (TEMPLATES / "guard-setup.md").read_text(encoding="utf-8"))
+
+
+def main():
+    for leftover in (NEW, OLD):
+        if leftover.exists():
+            shutil.rmtree(leftover)
+    NEW.mkdir(parents=True)
+    try:
+        build(NEW)
+        size = check_output(NEW)
+    except Exception:
+        shutil.rmtree(NEW, ignore_errors=True)
+        raise
+    # Swap: rename the old folder aside first, so a locked folder leaves everything untouched. Windows refuses the
+    # rename while a shell sits inside the folder; then the verified new tree is synced over the old one in place.
+    try:
+        if OUT.exists():
+            OUT.rename(OLD)
+        NEW.rename(OUT)
+        shutil.rmtree(OLD, ignore_errors=True)
+    except PermissionError:
+        sync_in_place(NEW, OUT)
+        shutil.rmtree(NEW, ignore_errors=True)
+    print(f"built {OUT} ({size} text bytes)")
+
+
+def sync_in_place(source, target):
+    wanted = {p.relative_to(source) for p in source.rglob("*") if p.is_file()}
+    for path in sorted(target.rglob("*"), reverse=True):
+        rel = path.relative_to(target)
+        if path.is_file() and rel not in wanted:
+            path.unlink()
+        elif path.is_dir() and not any(path.iterdir()):
+            path.rmdir()
+    for rel in wanted:
+        destination = target / rel
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source / rel, destination)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except BuildError as error:
+        sys.exit(f"build failed: {error}")
