@@ -2,6 +2,34 @@
 
 Every version of the `magos` package (the `version` in `plugin.json`, `.claude-plugin/plugin.json`, `plugin.yaml`, `SKILL.md` and the lane guard's `GUARD_VERSION`). A release is tagged `v<version>` on its release commit. The tag `v1.0` marks the skill release 3.4.0 from before the package became a plugin and was renumbered; it is not a plugin version. Install, pin, upgrade and roll back as `references/installation.md` describes.
 
+## 1.1.5
+
+Release tag: `v1.1.5`. The guard and every command behave as in 1.1.4; this release adds a directory-ready package.
+
+### Added
+
+- **`directory/magos/`, an instructions-only plugin folder.** Markdown, JSON and the icon only: the orchestrator skill, seven commands (`/GitRecon`, `/GitAnalyze`, `/GitRecommend`, `/GitIntegrate`, `/GitCleanup`, `/GitConverge`, `/GitSweep`), their skills and the references they read. It ships no hook, script or MCP server, so it can be submitted to a plugin directory that accepts only such files. `/GitPlan`, `/GitProtect` and the lane guard stay in the full package.
+- **`directory/build_directory_package.py`.** Regenerates the folder from the package root. Every edit is anchored on text and fails when its anchor is missing; the folder is built beside the old one, checked (file types, size, stale references) and then swapped in; the version is read from `.claude-plugin/plugin.json`.
+- **`references/guard-setup.md` in that folder.** How to add the lane guard to your own Claude Code settings: where to get it and the `PreToolUse` entries to merge.
+
+### Plugin directory review findings addressed
+
+The directory's validation of the full repository failed its policy check. `directory/magos/` is built so that each blocking finding no longer applies to it; submit that folder, not the repository root.
+
+- **Command hooks** (accepted only from Verified organizations, every hook type refused): the folder has no `hooks/` and no hook definition in a manifest.
+- **Scripts, programs and restricted files** (`scripts/`, `hooks/run-guard`, `run-guard.cmd`, `__init__.py`, `AGENTS.md`, `GEMINI.md`, dotfiles such as `.coveragerc`, files without an extension, the `tests/` tree): none is copied. Every file is Markdown, JSON or PNG, apart from the Apache `LICENSE`. 27 files, the largest text file 68 KB, about 223 KiB of text in all, against the 500 KiB, 256 KB and 512-file limits.
+- **The local MCP server in `mcp.json`** (inline shell, the "long option cluster" and unreadable-command findings): not shipped.
+- **Decoded data that is run, coding lines, key or token reading, download and install commands**: no script ships, the folder reads no key, and its text holds no download or install command. The guard guide links to the repository's install instructions instead of repeating a command.
+- **Hooks listed for information**: the folder declares none; `.claude-plugin/icon.png` is the only image.
+- `directory/build_directory_package.py` rebuilds the folder and fails the build on a stale reference, a file type the directory does not accept or an oversized text total.
+
+Not resolved by this release: the lane guard, `/GitPlan`, `/GitProtect` and the MCP server stay in the full package (the directory accepts them only from a Verified organization), and the validator has not been run on the folder yet.
+
+### Limits and upgrade
+
+- The folder has no lane guard: nothing enforces a planned file manifest there. Install the full package for the guard.
+- Nothing changes for the full package; upgrade as usual and run `doctor` to refresh separate guard copies, which report the new version.
+
 ## 1.1.4
 
 Release tag: `v1.1.4`.

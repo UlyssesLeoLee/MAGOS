@@ -40,7 +40,7 @@ def read_source(rel):
 def write(root, rel, text):
     path = root / rel
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8", newline="\n")
+    path.write_bytes(text.replace("\r\n", "\n").encode("utf-8"))
 
 
 def edit(text, old, new, count=1, where=""):
