@@ -3,9 +3,9 @@
 The discovery checks are replicas of the host rules, not the hosts themselves:
 - Codex: codex-rs/ext/skills/src/loader (recursive scan, MAX_SCAN_DEPTH = 6, hidden directories skipped).
 - Hermes: agent/skill_utils.py (rglob; a SKILL.md below a parent skill's support directory is not a skill).
-The same replicas also run over the files a commit would ship (tracked, plus untracked files git does not ignore),
-because users may git clone the repository straight into a Codex or Hermes skills directory (README.md), where
-every committed SKILL.md is discovered.
+Codex and Hermes are installed from the curated packages produced by scripts/sync_hosts.py and checked there.
+The documented direct repository clone is the Claude Code plugin path; its root manifest and root skills/ directory
+are checked separately. The generated directory/magos distribution is not a Codex/Hermes skills installation.
 """
 
 from __future__ import annotations
