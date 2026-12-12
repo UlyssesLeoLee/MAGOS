@@ -166,7 +166,7 @@ def check_checkout(repo: Path) -> list[dict]:
     tracked = [relative for _, relative in agent_plugin.tracked_files(repo)]
     skill_files = [
         repo / relative for relative in tracked
-        if re.fullmatch(r"skills/[^/]+/SKILL\\.md", relative)
+        if re.fullmatch(r"skills/[^/]+/SKILL\.md", relative)
     ]
     problems = []
     for host, discover in (("codex", codex_discovery), ("hermes", hermes_discovery)):
