@@ -173,7 +173,7 @@ def check_checkout(repo: Path) -> list[dict]:
         names = discover(repo / "skills", skill_files)
         if sorted(names) != sorted(CHECKOUT_SKILLS):
             problems.append(f"{host} root-plugin replica discovers {sorted(names)}; expected {sorted(CHECKOUT_SKILLS)}")
-    if not (repo / "SKILL.md").is_file() or agent_plugin.skill_name(repo / "SKILL.md") != "multi-agent-git-orchestrator":
+    if not (repo / "SKILL.md").is_file() or skill_name(repo / "SKILL.md") != "multi-agent-git-orchestrator":
         problems.append("repository-root SKILL.md is missing or has the wrong skill name")
 
     manifests = sorted(relative for relative in tracked if HOST_PLUGIN_MANIFEST_DIRS & set(relative.split("/")))
