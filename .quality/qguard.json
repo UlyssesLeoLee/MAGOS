@@ -7,9 +7,44 @@
   "auto_detect_coverage": false,
   "coverage_report": ".quality/coverage/lcov.info",
   "coverage_commands": [
-    ["python", "-m", "coverage", "erase", "--rcfile=.coveragerc"],
-    ["python", "-m", "coverage", "run", "--rcfile=.coveragerc", "-m", "pytest", "tests/codex/guard", "-q", "-p", "no:cacheprovider"],
-    ["python", "-m", "coverage", "lcov", "--rcfile=.coveragerc", "-o", ".quality/coverage/lcov.info"]
+    [
+      "python",
+      "-m",
+      "coverage",
+      "erase",
+      "--rcfile=.coveragerc"
+    ],
+    [
+      "python",
+      "-m",
+      "coverage",
+      "run",
+      "--rcfile=.coveragerc",
+      "-m",
+      "pytest",
+      "tests/codex/guard",
+      "-q",
+      "-p",
+      "no:cacheprovider"
+    ],
+    [
+      "python",
+      "-m",
+      "coverage",
+      "run",
+      "--append",
+      "--rcfile=.coveragerc",
+      "directory/build_directory_package.py"
+    ],
+    [
+      "python",
+      "-m",
+      "coverage",
+      "lcov",
+      "--rcfile=.coveragerc",
+      "-o",
+      ".quality/coverage/lcov.info"
+    ]
   ],
   "mappings": {},
   "excluded_sources": [],

@@ -1,11 +1,12 @@
-"""Install the Codex and Hermes packages into a temporary home and verify the installed layout.
+"""Install Codex and Hermes packages in a temporary home and verify host-specific layouts.
 
-The discovery checks are replicas of the host rules, not the hosts themselves:
+The discovery checks mirror host behavior:
 - Codex: codex-rs/ext/skills/src/loader (recursive scan, MAX_SCAN_DEPTH = 6, hidden directories skipped).
 - Hermes: agent/skill_utils.py (rglob; a SKILL.md below a parent skill's support directory is not a skill).
-The same replicas also run over the files a commit would ship (tracked, plus untracked files git does not ignore),
-because users may git clone the repository straight into a Codex or Hermes skills directory (README.md), where
-every committed SKILL.md is discovered.
+
+Codex and Hermes are installed through scripts/sync_hosts.py, so their package checks run against the staged
+install. The repository root is also a Claude Code plugin; its root skills/ directory is checked separately.
+directory/magos is a distinct catalog distribution and must not be counted as part of the root plugin's skills.
 """
 
 from __future__ import annotations
@@ -25,7 +26,9 @@ EXPECTED_SKILLS = {"multi-agent-git-orchestrator", "git-recon", "git-analyze", "
                    "git-integrate", "git-cleanup", "git-converge", "git-sweep", "git-plan", "git-protect"}
 # A git clone also carries skills/git-orchestrator, the entry skill plugin hosts need because they never load the
 # root SKILL.md; scripts/sync_hosts.py leaves it out of the Codex and Hermes packages (PLUGIN_ONLY_SKILLS).
-CHECKOUT_SKILLS = EXPECTED_SKILLS | {"git-orchestrator"}
+# The root Claude plugin has nine command adapters plus the plugin-only entry skill. The package-root SKILL.md
+# is checked separately and is not part of the plugin's skills/ directory.
+CHECKOUT_SKILLS = (EXPECTED_SKILLS - {"multi-agent-git-orchestrator"}) | {"git-orchestrator"}
 CODEX_MAX_SCAN_DEPTH = 6
 HERMES_SUPPORT_DIRS = {"references", "templates", "assets", "scripts"}
 # Hermes agent/skill_utils.py EXCLUDED_SKILL_DIRS: a SKILL.md below any of these directories is not a skill.
@@ -153,34 +156,42 @@ def check_package(host: str, package_root: Path, skills_root: Path, discover) ->
 
 
 def check_checkout(repo: Path) -> list[dict]:
-    """A git clone into a host skills directory: every committed SKILL.md is discovered, whatever package_files() lists.
+    """Check the root Claude plugin's skill tree and the repository's explicit host manifests.
 
-    The listing is what a commit would ship (agent_plugin.tracked_files), so a new file is caught before `git add`.
-
-    Codex marks a directory as a plugin root, and renames its skills to <plugin>:<name>, for any directory in
-    HOST_PLUGIN_MANIFEST_DIRS (codex-rs DISCOVERABLE_PLUGIN_MANIFEST_PATHS); a root plugin.json is not one of them.
-    The checkout carries .claude-plugin/plugin.json on purpose, so that a clone into ~/.claude/skills/ loads as a
-    Claude Code plugin; a clone into a Codex skills directory therefore shows $magos:<name>, and Codex installs use
-    scripts/sync_hosts.py, whose package never contains a host manifest (check_installed). The replicas here do not
-    model that namespace. Every other host manifest stays forbidden, and the Claude one must match plugin.json.
+    Codex and Hermes use scripts/sync_hosts.py and are tested by check_installed(); a repository-wide clone is not
+    their supported install mode. The tracked-file listing still catches new, untracked, deleted, and staged paths
+    before a commit. The independent directory/magos catalog package is intentionally outside the root plugin's
+    skills/ namespace and is allowed to carry its own Claude manifest.
     """
     tracked = [relative for _, relative in agent_plugin.tracked_files(repo)]
-    skill_files = [repo / relative for relative in tracked if relative.split("/")[-1] == "SKILL.md"]
+    skill_files = [
+        repo / relative for relative in tracked
+        if re.fullmatch(r"skills/[^/]+/SKILL\.md", relative)
+    ]
     problems = []
     for host, discover in (("codex", codex_discovery), ("hermes", hermes_discovery)):
-        names = discover(repo.parent, skill_files)
+        names = discover(repo / "skills", skill_files)
         if sorted(names) != sorted(CHECKOUT_SKILLS):
-            problems.append(f"{host} replica discovers {sorted(names)}; expected {sorted(CHECKOUT_SKILLS)}")
+            problems.append(f"{host} root-plugin replica discovers {sorted(names)}; expected {sorted(CHECKOUT_SKILLS)}")
+    if not (repo / "SKILL.md").is_file() or skill_name(repo / "SKILL.md") != "multi-agent-git-orchestrator":
+        problems.append("repository-root SKILL.md is missing or has the wrong skill name")
+
     manifests = sorted(relative for relative in tracked if HOST_PLUGIN_MANIFEST_DIRS & set(relative.split("/")))
-    stray = [relative for relative in manifests if relative not in (CLAUDE_PLUGIN_MANIFEST, MARKETPLACE_MANIFEST, CLAUDE_PLUGIN_ICON)]
-    return [{"file": "install:git-clone checkout, the Codex and Hermes replicas find each skill once",
+    allowed_manifests = {
+        CLAUDE_PLUGIN_MANIFEST,
+        MARKETPLACE_MANIFEST,
+        CLAUDE_PLUGIN_ICON,
+        "directory/magos/.claude-plugin/plugin.json",
+        "directory/magos/.claude-plugin/icon.png",
+    }
+    stray = [relative for relative in manifests if relative not in allowed_manifests]
+    return [{"file": "install:root Claude plugin skills/ contains each adapter exactly once",
              "passed": not problems, "missing": problems},
-            {"file": "install:git-clone checkout has no host plugin manifest other than .claude-plugin/plugin.json "
-                     "and .claude-plugin/marketplace.json",
+            {"file": "install:repository has no unexpected host plugin manifests beyond the root and catalog plugins",
              "passed": not stray, "missing": stray},
-            {"file": "install:git-clone checkout's .claude-plugin/plugin.json is the Claude Code manifest of plugin.json",
+            {"file": "install:root .claude-plugin/plugin.json is the Claude Code manifest of plugin.json",
              "passed": not (claude := claude_manifest_problems(repo, manifests)), "missing": claude},
-            {"file": "install:.claude-plugin/marketplace.json lists this repository root as the one plugin magos",
+            {"file": "install:root .claude-plugin/marketplace.json lists this repository root as the one plugin magos",
              "passed": not (market := marketplace_problems(repo, manifests)), "missing": market},
             {"file": "install:plugin.yaml is the Hermes native manifest of plugin.json, and __init__.py registers skills/",
              "passed": not (hermes := hermes_manifest_problems(repo)), "missing": hermes}]
