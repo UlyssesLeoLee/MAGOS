@@ -153,37 +153,69 @@ def check_package(host: str, package_root: Path, skills_root: Path, discover) ->
 
 
 def check_checkout(repo: Path) -> list[dict]:
-    """A git clone into a host skills directory: every committed SKILL.md is discovered, whatever package_files() lists.
+    """Validate the documented direct-clone path: Claude Code only.
 
-    The listing is what a commit would ship (agent_plugin.tracked_files), so a new file is caught before `git add`.
-
-    Codex marks a directory as a plugin root, and renames its skills to <plugin>:<name>, for any directory in
-    HOST_PLUGIN_MANIFEST_DIRS (codex-rs DISCOVERABLE_PLUGIN_MANIFEST_PATHS); a root plugin.json is not one of them.
-    The checkout carries .claude-plugin/plugin.json on purpose, so that a clone into ~/.claude/skills/ loads as a
-    Claude Code plugin; a clone into a Codex skills directory therefore shows $magos:<name>, and Codex installs use
-    scripts/sync_hosts.py, whose package never contains a host manifest (check_installed). The replicas here do not
-    model that namespace. Every other host manifest stays forbidden, and the Claude one must match plugin.json.
+    Codex and Hermes installations are intentionally materialized by sync_hosts.py,
+    and their installed layouts are checked by check_installed(). Treating the whole
+    source checkout as a Codex/Hermes skills directory is unsupported: it contains
+    both the source tree and the separately generated directory/magos distribution.
     """
     tracked = [relative for _, relative in agent_plugin.tracked_files(repo)]
-    skill_files = [repo / relative for relative in tracked if relative.split("/")[-1] == "SKILL.md"]
+    root_skill_files = [
+        relative for relative in tracked
+        if relative.startswith("skills/") and relative.endswith("/SKILL.md")
+    ]
+    actual_skill_names = sorted(Path(relative).parent.name for relative in root_skill_files)
+    expected_skill_names = sorted(CHECKOUT_SKILLS - {"multi-agent-git-orchestrator"})
     problems = []
-    for host, discover in (("codex", codex_discovery), ("hermes", hermes_discovery)):
-        names = discover(repo.parent, skill_files)
-        if sorted(names) != sorted(CHECKOUT_SKILLS):
-            problems.append(f"{host} replica discovers {sorted(names)}; expected {sorted(CHECKOUT_SKILLS)}")
-    manifests = sorted(relative for relative in tracked if HOST_PLUGIN_MANIFEST_DIRS & set(relative.split("/")))
-    stray = [relative for relative in manifests if relative not in (CLAUDE_PLUGIN_MANIFEST, MARKETPLACE_MANIFEST, CLAUDE_PLUGIN_ICON)]
-    return [{"file": "install:git-clone checkout, the Codex and Hermes replicas find each skill once",
-             "passed": not problems, "missing": problems},
-            {"file": "install:git-clone checkout has no host plugin manifest other than .claude-plugin/plugin.json "
-                     "and .claude-plugin/marketplace.json",
-             "passed": not stray, "missing": stray},
-            {"file": "install:git-clone checkout's .claude-plugin/plugin.json is the Claude Code manifest of plugin.json",
-             "passed": not (claude := claude_manifest_problems(repo, manifests)), "missing": claude},
-            {"file": "install:.claude-plugin/marketplace.json lists this repository root as the one plugin magos",
-             "passed": not (market := marketplace_problems(repo, manifests)), "missing": market},
-            {"file": "install:plugin.yaml is the Hermes native manifest of plugin.json, and __init__.py registers skills/",
-             "passed": not (hermes := hermes_manifest_problems(repo)), "missing": hermes}]
+    if actual_skill_names != expected_skill_names:
+        problems.append(
+            f"Claude plugin root discovers {actual_skill_names}; expected {expected_skill_names}"
+        )
+    root_entry = repo / "SKILL.md"
+    root_fields = frontmatter(root_entry) if root_entry.is_file() else {}
+    if root_fields.get("name") != "multi-agent-git-orchestrator":
+        problems.append(
+            "root SKILL.md must remain the multi-agent-git-orchestrator entry skill"
+        )
+
+    # Only root-level manifests define the cloned plugin. Nested manifests under
+    # directory/magos belong to the separately generated distribution package.
+    manifests = sorted(
+        relative for relative in tracked
+        if relative.split("/")[0] in HOST_PLUGIN_MANIFEST_DIRS
+    )
+    stray = [
+        relative for relative in manifests
+        if relative not in (CLAUDE_PLUGIN_MANIFEST, MARKETPLACE_MANIFEST, CLAUDE_PLUGIN_ICON)
+    ]
+    return [
+        {
+            "file": "install:git-clone checkout, the Claude plugin root exposes the expected skills",
+            "passed": not problems,
+            "missing": problems,
+        },
+        {
+            "file": "install:git-clone checkout has no unexpected root plugin manifest",
+            "passed": not stray,
+            "missing": stray,
+        },
+        {
+            "file": "install:git-clone checkout's .claude-plugin/plugin.json is the Claude Code manifest of plugin.json",
+            "passed": not (claude := claude_manifest_problems(repo, manifests)),
+            "missing": claude,
+        },
+        {
+            "file": "install:.claude-plugin/marketplace.json lists this repository root as the one plugin magos",
+            "passed": not (market := marketplace_problems(repo, manifests)),
+            "missing": market,
+        },
+        {
+            "file": "install:plugin.yaml is the Hermes native manifest of plugin.json, and __init__.py registers skills/",
+            "passed": not (hermes := hermes_manifest_problems(repo)),
+            "missing": hermes,
+        },
+    ]
 
 
 def hermes_manifest_problems(repo: Path) -> list[str]:
