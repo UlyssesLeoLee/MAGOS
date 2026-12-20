@@ -24,9 +24,14 @@ COMMANDS = {
 REFERENCES = ["reconnaissance", "branch-strategy", "decision-matrix", "handoff-and-state", "design-rationale"]
 ACCEPTED_SUFFIXES = {".md", ".json", ".png"}
 MAX_TEXT_BYTES = 500 * 1024
+MAX_FILE_BYTES = 256 * 1024
+MAX_IMAGE_BYTES = 2 * 1024 * 1024
+MAX_FILES = 512
 BANNED = re.compile(r"magos_guard\.py|lane-split|installation\.md|pressure-tests|\bGitPlan\b|\bGitProtect\b|openai\.yaml|plugin\.yaml")
-# Intentional mentions: the README and the guide point at the full package on GitHub.
-BANNED_ALLOWED_IN = {"README.md", "references/guard-setup.md"}
+# The directory rejects a hook entry shown in any shipped file, so no file may name the guard's hook or its wiring.
+HOOK_WIRING = re.compile(r"run-guard|PreToolUse|guard-setup|\"type\"\s*:\s*\"command\"")
+# Intentional mentions: the README points at the full package on GitHub.
+BANNED_ALLOWED_IN = {"README.md"}
 
 
 class BuildError(Exception):
@@ -169,16 +174,24 @@ def build_orchestrator():
 def check_output(root):
     problems = []
     text_bytes = 0
-    for path in sorted(root.rglob("*")):
-        if not path.is_file():
-            continue
+    files = [path for path in sorted(root.rglob("*")) if path.is_file()]
+    if len(files) > MAX_FILES:
+        problems.append(f"{len(files)} files, over {MAX_FILES}")
+    for path in files:
         rel = path.relative_to(root).as_posix()
+        size = path.stat().st_size
         if path.suffix.lower() not in ACCEPTED_SUFFIXES and rel != "LICENSE":
             problems.append(f"file type not accepted: {rel}")
         if path.suffix.lower() == ".png":
+            if size > MAX_IMAGE_BYTES:
+                problems.append(f"{rel}: image is {size} bytes, over {MAX_IMAGE_BYTES}")
             continue
-        text_bytes += path.stat().st_size
+        if size > MAX_FILE_BYTES:
+            problems.append(f"{rel}: {size} bytes, over {MAX_FILE_BYTES}")
+        text_bytes += size
         body = path.read_text(encoding="utf-8")
+        if hit := HOOK_WIRING.search(body):
+            problems.append(f"{rel}: hook wiring {hit.group(0)!r}")
         if rel not in BANNED_ALLOWED_IN and (hit := BANNED.search(body)):
             problems.append(f"{rel}: stale reference {hit.group(0)!r}")
         if path.suffix.lower() == ".json":
@@ -210,7 +223,6 @@ def build(root):
             write(root, f"references/{ref}.md", read_source(f"references/{ref}.md"))
     write(root, "references/commands.md", build_commands_reference())
     write(root, "README.md", (TEMPLATES / "README.md").read_text(encoding="utf-8"))
-    write(root, "references/guard-setup.md", (TEMPLATES / "guard-setup.md").read_text(encoding="utf-8"))
 
 
 def main():
