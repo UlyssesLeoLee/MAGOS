@@ -15,9 +15,9 @@ coordination between coding agents. It ships Markdown only: no hooks, scripts, s
 
 Write commands preview by default and act only when invoked explicitly with `--apply`. Every command accepts `--help` and `--lang <language>`.
 
-The full MAGOS package (lane guard hook, MCP server, `/GitPlan`, `/GitProtect`) lives in the repository root:
+The full MAGOS package (the lane guard, an MCP server, `/GitPlan`, `/GitProtect`) lives in the repository root:
 https://github.com/UlyssesLeoLee/MAGOS
 
-To add the lane guard to your own Claude Code settings, see `references/guard-setup.md`.
+The lane guard is not part of this plugin. The full package in that repository includes it, with its own setup instructions.
 
 Licensed under Apache-2.0.
