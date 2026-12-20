@@ -1,6 +1,8 @@
-"""Build directory/magos/, the instructions-only plugin folder submitted to the plugin directory.
+"""Build dist/directory/magos/, the instructions-only plugin folder for the plugin directory.
 
 Run from anywhere: python directory/build_directory_package.py
+The folder is generated and not tracked: a git clone of the repository must not carry a second copy of every skill
+and a second plugin manifest (tests/codex/contracts, install-layout). dist/ is git-ignored.
 Every edit is anchored on text, not on line numbers, and fails loudly when its anchor is missing or ambiguous.
 The folder is built beside the old one and swapped in only after it passes its own checks.
 """
@@ -12,9 +14,10 @@ import sys
 
 SRC = pathlib.Path(__file__).resolve().parent.parent
 DIRECTORY = SRC / "directory"
-OUT = DIRECTORY / "magos"
-NEW = DIRECTORY / "magos.new"
-OLD = DIRECTORY / "magos.old"
+OUT_ROOT = SRC / "dist" / "directory"
+OUT = OUT_ROOT / "magos"
+NEW = OUT_ROOT / "magos.new"
+OLD = OUT_ROOT / "magos.old"
 TEMPLATES = DIRECTORY / "templates"
 
 COMMANDS = {
