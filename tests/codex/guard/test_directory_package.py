@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import pathlib
+import re
 
 import pytest
 
@@ -28,6 +30,14 @@ def build_into(tmp_path):
     built.mkdir()
     build.build(built)
     return build, built
+
+
+def point_outputs_at(build, monkeypatch, root):
+    """Send main()'s output and its staging folders into a temporary directory instead of the repository's dist/."""
+    monkeypatch.setattr(build, "OUT_ROOT", root)
+    monkeypatch.setattr(build, "OUT", root / "magos")
+    monkeypatch.setattr(build, "NEW", root / "magos.new")
+    monkeypatch.setattr(build, "OLD", root / "magos.old")
 
 
 def test_the_build_output_passes_its_checks_and_is_deterministic(tmp_path):
@@ -59,3 +69,103 @@ def test_a_hook_entry_in_a_shipped_file_fails_the_check(tmp_path):
         '```json\n{ "type": "command", "command": "sh run-guard hook" }\n```\n', encoding="utf-8")
     with pytest.raises(build.BuildError, match="hook wiring"):
         build.check_output(built)
+
+
+@pytest.mark.parametrize("name, content, message", [
+    ("notes.txt", "plain", "file type not accepted: notes.txt"),
+    ("references/stale.md", "see GitPlan here", "stale reference 'GitPlan'"),
+    ("references/dangling.md", "read references/nothere.md", "missing reference file: references/nothere.md"),
+])
+def test_check_output_names_the_file_it_rejects(tmp_path, name, content, message):
+    build, built = build_into(tmp_path)
+    (built / name).write_text(content, encoding="utf-8")
+    with pytest.raises(build.BuildError, match=re.escape(message)):
+        build.check_output(built)
+
+
+@pytest.mark.parametrize("limit, value, message", [
+    ("MAX_FILES", 3, "files, over 3"),
+    ("MAX_FILE_BYTES", 10, "over 10"),
+    ("MAX_IMAGE_BYTES", 10, "image is"),
+    ("MAX_TEXT_BYTES", 10, "text is"),
+])
+def test_check_output_enforces_each_size_and_count_limit(tmp_path, monkeypatch, limit, value, message):
+    build, built = build_into(tmp_path)
+    monkeypatch.setattr(build, limit, value)
+    with pytest.raises(build.BuildError, match=re.escape(message)):
+        build.check_output(built)
+
+
+def test_the_anchor_helpers_fail_loudly_when_an_anchor_is_missing_or_ambiguous():
+    build = load_build()
+    with pytest.raises(build.BuildError, match="expected 1 occurrence"):
+        build.edit("a a", "a", "b", where="x")
+    with pytest.raises(build.BuildError, match="expected 1 line"):
+        build.line_index(["x"], "y", "where")
+
+
+def test_the_design_rationale_must_keep_its_host_prefix_paragraph(monkeypatch):
+    build = load_build()
+    original = build.read_source
+
+    def without_the_paragraph(rel):
+        text = original(rel)
+        if rel == "references/design-rationale.md":
+            text = "\n\n".join(p for p in text.split("\n\n") if not p.startswith("Some hosts show only a prefix."))
+        return text
+
+    monkeypatch.setattr(build, "read_source", without_the_paragraph)
+    with pytest.raises(build.BuildError, match="host-prefix paragraph"):
+        build.build_design_rationale()
+
+
+def test_main_builds_and_then_replaces_the_previous_folder(tmp_path, monkeypatch, capsys):
+    build = load_build()
+    root = tmp_path / "dist" / "directory"
+    point_outputs_at(build, monkeypatch, root)
+    (root / "magos.new").mkdir(parents=True)  # a leftover from an interrupted build
+    (root / "magos.new" / "stale.txt").write_text("left over", encoding="utf-8")
+    build.main()
+    assert (root / "magos" / "SKILL.md").exists()
+    assert not (root / "magos" / "stale.txt").exists()
+    assert not (root / "magos.new").exists() and not (root / "magos.old").exists()
+    (root / "magos" / "old-only.txt").write_text("from the previous build", encoding="utf-8")
+    build.main()
+    assert not (root / "magos" / "old-only.txt").exists()
+    assert "built" in capsys.readouterr().out
+
+
+def test_main_syncs_in_place_when_the_swap_is_refused(tmp_path, monkeypatch):
+    build = load_build()
+    root = tmp_path / "dist" / "directory"
+    point_outputs_at(build, monkeypatch, root)
+    (root / "magos" / "empty").mkdir(parents=True)
+    (root / "magos" / "stale.txt").write_text("from the previous build", encoding="utf-8")
+    original_rename = pathlib.Path.rename
+
+    def refuse_the_folder(self, target):
+        if self == root / "magos":  # a locked folder, as on Windows while a shell sits inside it
+            raise PermissionError("locked")
+        return original_rename(self, target)
+
+    monkeypatch.setattr(pathlib.Path, "rename", refuse_the_folder)
+    build.main()
+    assert (root / "magos" / "SKILL.md").exists()
+    assert not (root / "magos" / "stale.txt").exists()
+    assert not (root / "magos" / "empty").exists()
+    assert not (root / "magos.new").exists()
+
+
+def test_main_removes_the_new_folder_when_the_check_fails(tmp_path, monkeypatch):
+    build = load_build()
+    root = tmp_path / "dist" / "directory"
+    point_outputs_at(build, monkeypatch, root)
+
+    def failing_check(_):
+        raise build.BuildError("nope")
+
+    monkeypatch.setattr(build, "check_output", failing_check)
+    with pytest.raises(build.BuildError, match="nope"):
+        build.main()
+    assert not (root / "magos.new").exists()
+    assert not (root / "magos").exists()
