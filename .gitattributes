@@ -5,7 +5,3 @@ scripts/magos_guard.py text eol=lf
 mcp.json text eol=lf
 .quality/** text eol=lf
 *.py text eol=lf
-# The directory package is generated with LF; a Windows checkout must not turn it into CRLF.
-directory/**/*.md text eol=lf
-directory/**/*.json text eol=lf
-directory/**/LICENSE text eol=lf
