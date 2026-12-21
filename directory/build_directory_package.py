@@ -5,6 +5,10 @@ The folder is generated and not tracked: a git clone of the repository must not 
 and a second plugin manifest (tests/codex/contracts, install-layout). dist/ is git-ignored.
 Every edit is anchored on text, not on line numbers, and fails loudly when its anchor is missing or ambiguous.
 The folder is built beside the old one and swapped in only after it passes its own checks.
+
+Layout: the plugin directory takes skills, so everything Claude reads is under skills/. skills/git-orchestrator holds
+the orchestrator (the package-root SKILL.md) and its references/; each command (commands/GitXxx.md in the package)
+becomes the skill skills/git-xxx, invoked as /magos:git-xxx. No commands/, agents/ or other loadable folder ships.
 """
 import json
 import pathlib
@@ -35,6 +39,9 @@ BANNED = re.compile(r"magos_guard\.py|lane-split|installation\.md|pressure-tests
 HOOK_WIRING = re.compile(r"run-guard|PreToolUse|guard-setup|\"type\"\s*:\s*\"command\"")
 # Intentional mentions: the README points at the full package on GitHub.
 BANNED_ALLOWED_IN = {"README.md"}
+ORCHESTRATOR = "skills/git-orchestrator"
+# Files allowed outside skills/: the manifest, the icon, the readme and the license.
+TOP_LEVEL_FILES = {".claude-plugin/plugin.json", ".claude-plugin/icon.png", "README.md", "LICENSE"}
 
 
 class BuildError(Exception):
@@ -83,10 +90,10 @@ def build_manifest():
         "name": root_manifest["name"],
         "version": root_manifest["version"],
         "description": (
-            "Multi-Agent Git Orchestrator (MAGOS): the orchestrator skill and seven explicit Git commands "
-            "(GitRecon, GitAnalyze, GitRecommend, GitIntegrate, GitCleanup, GitConverge, GitSweep) that inspect, "
+            "Multi-Agent Git Orchestrator (MAGOS): the orchestrator skill and seven explicit Git command skills "
+            "(git-recon, git-analyze, git-recommend, git-integrate, git-cleanup, git-converge, git-sweep) that inspect, "
             "plan, integrate, clean up and converge branches and worktrees for coding agents. "
-            "Instructions only: no hooks, scripts or servers."
+            "Skills only: no hooks, scripts or servers."
         ),
         "author": root_manifest["author"],
         "repository": root_manifest["repository"],
@@ -96,15 +103,20 @@ def build_manifest():
     return json.dumps(manifest, indent=2, ensure_ascii=False) + "\n"
 
 
-def build_root_skill():
+def build_orchestrator_skill():
     where = "SKILL.md"
     lines = read_source("SKILL.md").split("\n")
+    lines = replace_line(lines, "name:", "name: git-orchestrator", where)
     lines = replace_line(lines, "compatibility:", 'compatibility: "Requires Git 2.30+ or harness-native workspace isolation; intended for Agent Skills-compatible coding agents."', where)
     for prefix, count in [("| `/GitPlan", 2), ("| `/GitProtect", 2), ("- `/GitPlan`", 2), ("- `/GitProtect`", 1),
                           ("- plan the new lane's files first", 1), ("In Codex, when the plugin offers", 1),
                           ("- delete a lane that holds an open guard claim", 1)]:
         lines = drop_lines(lines, prefix, where, count)
-    lines = replace_line(lines, "All three hosts", "Install the package as the Claude Code plugin `magos`: the commands appear as `/magos:GitRecon` and so on, and the skills under `skills/` load with the plugin. Plugin hosts never load this root file as a skill, so the plugin carries `skills/git-orchestrator`, an entry skill with this description that reads this file. See `references/commands.md` **Host Adapter Contract** for argument passing and file resolution.", where)
+    lines = replace_line(lines, "All three hosts", "Install the package as the Claude Code plugin `magos`. This skill is `magos:git-orchestrator`, and the `references/` files it names sit in the `references/` folder next to this file. Each explicit command is a skill of the same plugin: `/magos:git-recon` runs `/GitRecon`, `/magos:git-analyze` runs `/GitAnalyze`, and so on for the other five; every command name in this file and in `references/commands.md` maps that way. See `references/commands.md` **Host Adapter Contract** for argument passing.", where)
+    lines = replace_line(lines, "| Canonical command | Claude Code | Hermes | Codex |", "| Canonical command | Claude Code plugin skill |", where)
+    lines = replace_line(lines, "|---|---|---|---|", "|---|---|", where)
+    for key, name in COMMANDS.items():
+        lines = replace_line(lines, f"| `/{name}` | `/{name}` |", f"| `/{name}` | `/magos:git-{key}` |", where)
     lines = replace_line(lines, "- All nine commands", lambda s: edit(s, "All nine commands", "All seven commands", where=where), where)
     lines = replace_line(lines, "10. **A lane's files", "10. **A lane's files are planned before the lane exists.** Before creating a branch or worktree, list the files the lane will own and compare them with the open branches and worktrees; a lane that overlaps another is split or sequenced first. Existing lanes are never stopped.", where)
     lines = replace_line(lines, "- create a branch or worktree without", "- bypass or edit repository safety configuration (`core.hooksPath`, `GIT_CONFIG_*`, `.git/hooks`) on your own: the user decides;", where)
@@ -123,13 +135,14 @@ def build_commands_reference():
     lines = drop_lines(lines, "9. When the lane guard is installed, run `magos_guard.py release", where)
     for prefix in ("| Codex |", "| Agent Plugins client |", "| Hermes |"):
         lines = drop_lines(lines, prefix, where)
-    lines = replace_line(lines, "Host entry points are", "Host entry point: Claude Code `/GitRecon` (use the corresponding command name for the other six). Append the same arguments after the entry point.", where)
-    lines = replace_line(lines, "- Codex adapters set", "- `git-integrate`, `git-cleanup`, `git-converge` and `git-sweep` refuse to write unless invoked explicitly.", where)
-    lines = replace_line(lines, "- An installed package must contain", "- An installed package must contain `SKILL.md`, every file under `references/`, and every `skills/git-*/SKILL.md`, laid out exactly as in this folder, so that the relative paths above resolve.", where)
+    lines = replace_line(lines, "Host entry points are", "Host entry point: the Claude Code skill `/magos:git-recon` for `/GitRecon` (use the corresponding `/magos:git-*` skill for the other six). Append the same arguments after the entry point.", where)
+    lines = replace_line(lines, "| Claude Code |", "| Claude Code | `skills/git-*/SKILL.md`, invoked as `/magos:git-recon`, `/magos:git-analyze` and so on by the `magos` plugin | `$ARGUMENTS` in the skill | loading the orchestrator skill `magos:git-orchestrator`, whose `references/` folder holds this file |", where)
+    lines = drop_lines(lines, "- `skills/` adapters must not read `commands/*.md`", where)
+    lines = replace_line(lines, "- Codex adapters set", "- `git-integrate`, `git-cleanup`, `git-converge` and `git-sweep` set `disable-model-invocation: true`: they run only when the user invokes them.", where)
+    lines = replace_line(lines, "- An installed package must contain", "- An installed plugin must contain every `skills/git-*/SKILL.md` and every file under `skills/git-orchestrator/references/`, laid out exactly as shipped.", where)
     text = "\n".join(lines)
     for old, new, count in [
         ("All nine commands", "All seven commands", 2),
-        (" (marketplace install through `.claude-plugin/marketplace.json`, or a clone in `~/.claude/skills/magos`)", "", 1),
         (", `GitPlan` must not register a plan, create a branch or worktree, merge, or release a set (preview only), and `GitProtect` must not set or lift a protection (`--status` only).", ".", 1),
         ("`GitSweep` must not merge, delete, or push.", "and `GitSweep` must not merge, delete, or push.", 1),
         ("; when the lane guard is installed, add `magos_guard.py list` (open claims)", "", 1),
@@ -156,22 +169,32 @@ def build_design_rationale():
     return "\n\n".join(kept)
 
 
-WRITE_SKILL_TAIL = ", and Codex disables implicit selection for it through `agents/openai.yaml`; Hermes has no per-skill switch, so this rule applies there by instruction."
+STEP_ONE = "1. Load the orchestrator skill with the Skill tool."
+FRONTMATTER_KEYS = ("description", "argument-hint", "disable-model-invocation")
 
 
-def build_skill(key):
-    where = f"skills/git-{key}/SKILL.md"
-    text = read_source(where)
-    if key in ("cleanup", "converge", "integrate", "sweep"):
-        text = edit(text, WRITE_SKILL_TAIL, ".", where=where)
-    return text
-
-
-def build_orchestrator():
-    where = "skills/git-orchestrator/SKILL.md"
-    text = read_source(where)
-    text = edit(text, "(Git 2.36+ for the lane guard) ", "", where=where)
-    return edit(text, "The nine explicit commands", "The seven explicit commands", where=where)
+def build_command_skill(key, name):
+    """commands/<name>.md as the skill skills/git-<key>: same instructions, loaded through magos:git-orchestrator."""
+    where = f"commands/{name}.md"
+    text = read_source(where).replace("\r\n", "\n")
+    if not text.startswith("---\n"):
+        raise BuildError(f"{where}: no frontmatter")
+    head, body = text[4:].split("\n---\n", 1)
+    fields = {}
+    for line in head.split("\n"):
+        field, _, value = line.partition(": ")
+        if field not in FRONTMATTER_KEYS:
+            raise BuildError(f"{where}: unexpected frontmatter line {line[:60]!r}")
+        fields[field] = value
+    if "description" not in fields:
+        raise BuildError(f"{where}: no description")
+    skill = f"git-{key}"
+    front = [f"name: {skill}"] + [f"{field}: {fields[field]}" for field in FRONTMATTER_KEYS if field in fields]
+    lines = body.split("\n")
+    lines = replace_line(lines, f"Usage: `/{name}", lambda s: edit(s, f"`/{name}", f"`/magos:{skill}", where=where), where)
+    lines = replace_line(lines, "Examples: ", lambda s: s.replace(f"`/{name}", f"`/magos:{skill}"), where)
+    lines = replace_line(lines, STEP_ONE, f"1. Load the orchestrator skill `magos:git-orchestrator` with the Skill tool and follow it; the `references/` files it names are in its own `references/` folder. In this plugin `/{name}` is invoked as `/magos:{skill}`. Only if the skill cannot be loaded at all, tell the user, then continue read-only only: report observations, but do not mutate branches, worktrees, refs, or history.", where)
+    return "---\n" + "\n".join(front) + "\n---\n" + "\n".join(lines)
 
 
 def check_output(root):
@@ -185,6 +208,8 @@ def check_output(root):
         size = path.stat().st_size
         if path.suffix.lower() not in ACCEPTED_SUFFIXES and rel != "LICENSE":
             problems.append(f"file type not accepted: {rel}")
+        if rel not in TOP_LEVEL_FILES and not rel.startswith("skills/"):
+            problems.append(f"outside skills/: {rel}")
         if path.suffix.lower() == ".png":
             if size > MAX_IMAGE_BYTES:
                 problems.append(f"{rel}: image is {size} bytes, over {MAX_IMAGE_BYTES}")
@@ -203,8 +228,11 @@ def check_output(root):
         problems.append(f"text is {text_bytes} bytes, over {MAX_TEXT_BYTES}")
     all_markdown = "".join(p.read_text(encoding="utf-8") for p in root.rglob("*.md"))
     for ref in sorted(set(re.findall(r"references/([a-z-]+\.md)", all_markdown))):
-        if not (root / "references" / ref).exists() and ref not in ("installation.md", "lane-split.md"):
+        if not (root / ORCHESTRATOR / "references" / ref).exists() and ref not in ("installation.md", "lane-split.md"):
             problems.append(f"missing reference file: references/{ref}")
+    for path in root.rglob("*.md"):
+        if "../" in path.read_text(encoding="utf-8"):
+            problems.append(f"{path.relative_to(root).as_posix()}: path that leaves its skill ('../')")
     if problems:
         raise BuildError("output check failed:\n  " + "\n  ".join(problems))
     return text_bytes
@@ -214,17 +242,15 @@ def build(root):
     write(root, ".claude-plugin/plugin.json", build_manifest())
     shutil.copyfile(SRC / ".claude-plugin/icon.png", root / ".claude-plugin/icon.png")
     shutil.copyfile(SRC / "LICENSE", root / "LICENSE")
-    for key, name in COMMANDS.items():
-        write(root, f"commands/{name}.md", read_source(f"commands/{name}.md"))
-        write(root, f"skills/git-{key}/SKILL.md", build_skill(key))
-    write(root, "skills/git-orchestrator/SKILL.md", build_orchestrator())
-    write(root, "SKILL.md", build_root_skill())
+    write(root, f"{ORCHESTRATOR}/SKILL.md", build_orchestrator_skill())
     for ref in REFERENCES:
         if ref == "design-rationale":
-            write(root, f"references/{ref}.md", build_design_rationale())
+            write(root, f"{ORCHESTRATOR}/references/{ref}.md", build_design_rationale())
         else:
-            write(root, f"references/{ref}.md", read_source(f"references/{ref}.md"))
-    write(root, "references/commands.md", build_commands_reference())
+            write(root, f"{ORCHESTRATOR}/references/{ref}.md", read_source(f"references/{ref}.md"))
+    write(root, f"{ORCHESTRATOR}/references/commands.md", build_commands_reference())
+    for key, name in COMMANDS.items():
+        write(root, f"skills/git-{key}/SKILL.md", build_command_skill(key, name))
     write(root, "README.md", (TEMPLATES / "README.md").read_text(encoding="utf-8"))
 
 

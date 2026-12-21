@@ -1,4 +1,5 @@
-"""The instructions-only folder for the plugin directory: the build writes it under dist/, passes its checks, and wires no hook."""
+"""The skills-only folder for the plugin directory: the build writes it under dist/, passes its checks, wires no hook
+and keeps everything Claude reads under skills/."""
 from __future__ import annotations
 
 import importlib.util
@@ -59,13 +60,30 @@ def test_the_built_folder_declares_no_hook_no_server_and_no_guard_guide(tmp_path
     _, built = build_into(tmp_path)
     manifest = json.loads((built / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
     assert "hooks" not in manifest and "mcpServers" not in manifest
-    assert not (built / "references" / "guard-setup.md").exists()
+    assert not list(built.rglob("guard-setup.md"))
     assert not list(built.rglob("hooks.json"))
+
+
+def test_everything_claude_reads_is_a_skill_and_no_command_folder_ships(tmp_path):
+    build, built = build_into(tmp_path)
+    shipped = set(files_under(built))
+    assert {rel for rel in shipped if not rel.startswith("skills/")} == build.TOP_LEVEL_FILES
+    skills = sorted(path.parent.name for path in built.glob("skills/*/SKILL.md"))
+    assert skills == sorted(["git-orchestrator"] + [f"git-{key}" for key in build.COMMANDS])
+    for name in skills:
+        text = (built / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
+        assert text.startswith(f"---\nname: {name}\n")
+        assert "../" not in text
+    for key in ("integrate", "cleanup", "converge", "sweep"):
+        assert "\ndisable-model-invocation: true\n" in (built / "skills" / f"git-{key}" / "SKILL.md").read_text(encoding="utf-8")
+    recon = (built / "skills" / "git-recon" / "SKILL.md").read_text(encoding="utf-8")
+    assert "Usage: `/magos:git-recon" in recon and "magos:git-orchestrator" in recon
+    assert (built / "skills/git-orchestrator/references" / "commands.md").exists()
 
 
 def test_a_hook_entry_in_a_shipped_file_fails_the_check(tmp_path):
     build, built = build_into(tmp_path)
-    (built / "references" / "extra.md").write_text(
+    (built / "skills/git-orchestrator/references" / "extra.md").write_text(
         '```json\n{ "type": "command", "command": "sh run-guard hook" }\n```\n', encoding="utf-8")
     with pytest.raises(build.BuildError, match="hook wiring"):
         build.check_output(built)
@@ -73,8 +91,10 @@ def test_a_hook_entry_in_a_shipped_file_fails_the_check(tmp_path):
 
 @pytest.mark.parametrize("name, content, message", [
     ("notes.txt", "plain", "file type not accepted: notes.txt"),
-    ("references/stale.md", "see GitPlan here", "stale reference 'GitPlan'"),
-    ("references/dangling.md", "read references/nothere.md", "missing reference file: references/nothere.md"),
+    ("notes.md", "plain", "outside skills/: notes.md"),
+    ("skills/git-orchestrator/references/stale.md", "see GitPlan here", "stale reference 'GitPlan'"),
+    ("skills/git-orchestrator/references/dangling.md", "read references/nothere.md", "missing reference file: references/nothere.md"),
+    ("skills/git-recon/up.md", "read ../../SKILL.md", "path that leaves its skill"),
 ])
 def test_check_output_names_the_file_it_rejects(tmp_path, name, content, message):
     build, built = build_into(tmp_path)
@@ -126,7 +146,7 @@ def test_main_builds_and_then_replaces_the_previous_folder(tmp_path, monkeypatch
     (root / "magos.new").mkdir(parents=True)  # a leftover from an interrupted build
     (root / "magos.new" / "stale.txt").write_text("left over", encoding="utf-8")
     build.main()
-    assert (root / "magos" / "SKILL.md").exists()
+    assert (root / "magos" / "skills" / "git-orchestrator" / "SKILL.md").exists()
     assert not (root / "magos" / "stale.txt").exists()
     assert not (root / "magos.new").exists() and not (root / "magos.old").exists()
     (root / "magos" / "old-only.txt").write_text("from the previous build", encoding="utf-8")
@@ -150,7 +170,7 @@ def test_main_syncs_in_place_when_the_swap_is_refused(tmp_path, monkeypatch):
 
     monkeypatch.setattr(pathlib.Path, "rename", refuse_the_folder)
     build.main()
-    assert (root / "magos" / "SKILL.md").exists()
+    assert (root / "magos" / "skills" / "git-orchestrator" / "SKILL.md").exists()
     assert not (root / "magos" / "stale.txt").exists()
     assert not (root / "magos" / "empty").exists()
     assert not (root / "magos.new").exists()
@@ -169,3 +189,14 @@ def test_main_removes_the_new_folder_when_the_check_fails(tmp_path, monkeypatch)
         build.main()
     assert not (root / "magos.new").exists()
     assert not (root / "magos").exists()
+
+
+def test_a_command_file_the_build_cannot_read_stops_the_build(monkeypatch):
+    build = load_build()
+    original = build.read_source
+    for broken, message in [("no frontmatter", "no frontmatter"),
+                            ("---\nmodel: x\n---\nbody", "unexpected frontmatter line"),
+                            ("---\nargument-hint: x\n---\nbody", "no description")]:
+        monkeypatch.setattr(build, "read_source", lambda rel, text=broken: text if rel.startswith("commands/") else original(rel))
+        with pytest.raises(build.BuildError, match=message):
+            build.build_command_skill("recon", "GitRecon")
