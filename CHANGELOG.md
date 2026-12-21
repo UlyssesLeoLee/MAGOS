@@ -2,6 +2,27 @@
 
 Every version of the `magos` package (the `version` in `plugin.json`, `.claude-plugin/plugin.json`, `plugin.yaml`, `SKILL.md` and the lane guard's `GUARD_VERSION`). A release is tagged `v<version>` on its release commit. The tag `v1.0` marks the skill release 3.4.0 from before the package became a plugin and was renumbered; it is not a plugin version. Install, pin, upgrade and roll back as `references/installation.md` describes.
 
+## 1.1.6
+
+Release tag: `v1.1.6`. The guard and every command of the full package behave as in 1.1.5; this release changes only the plugin directory package and how it is published.
+
+### Changed
+
+- **The directory package is skills only.** The directory refuses files that Claude Code can load as a command, and says to put a skill or instructions for Claude in `skills/`. The folder no longer ships `commands/`, the root `SKILL.md` or the root `references/`. `skills/git-orchestrator/SKILL.md` is now the whole orchestrator, with its references in `skills/git-orchestrator/references/`, and each of the seven commands is a skill: `/magos:git-recon`, `/magos:git-analyze`, `/magos:git-recommend`, `/magos:git-integrate`, `/magos:git-cleanup`, `/magos:git-converge`, `/magos:git-sweep`. The four that write keep `disable-model-invocation: true`. The Codex and Hermes adapters are not in it.
+- **The guard setup guide is gone from the directory package.** `references/guard-setup.md` showed the guard's `PreToolUse` hook entries, and the directory refuses a hook entry in any shipped file. The README points to the full package instead.
+- **The package is published from its own repository.** The folder is built into `dist/directory/magos/` (git-ignored) and published as the root of the repository `UlyssesLeoLee/magos-directory`. `directory/magos/` is no longer committed here: a git clone found every skill twice and a second plugin manifest, which failed the `package/install-layout` contract. `directory/README.md` has the build, check and publish steps.
+
+### Checks
+
+- `directory/build_directory_package.py` fails the build on a file outside `skills/` (other than the manifest, the icon, `README.md` and `LICENSE`), a path that leaves its skill (`../`), a hook entry or the guard's wiring in any shipped file, more than 512 files, a file over 256 KiB, an icon over 2 MiB, more than 500 KiB of text, a file type the directory does not accept, a stale reference or a missing reference file.
+- `tests/codex/guard/test_directory_package.py` covers the build and each of its checks.
+- `claude plugin validate --profile directory --strict` passes on the built folder: 18 files, about 173 KiB of text, the largest text file about 67 KiB. The directory's own safety scan and policy review run only on submission.
+
+### Upgrade
+
+- The full package needs no action beyond the usual update; `doctor` reports 1.1.6.
+- In the directory package the commands are now invoked as `/magos:git-recon` and so on instead of `/magos:GitRecon`.
+
 ## 1.1.5
 
 Release tag: `v1.1.5`. The guard and every command behave as in 1.1.4; this release adds a directory-ready package.
