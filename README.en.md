@@ -137,6 +137,13 @@ To stay on one version see the pin section of `references/installation.md`.
 
 </details>
 
+<details>
+<summary><b>Claude Code plugin directory: the instructions-only version</b></summary>
+
+From an organization that is not Verified, the plugin directory accepts Markdown, JSON and images only, and no hooks, scripts or local MCP servers, so the full package at this repository's root cannot be submitted as it is. The directory submission is the root of a separate repository, `UlyssesLeoLee/magos-directory`: Markdown, JSON, the icon and `LICENSE` only, with the orchestrator skill and seven commands, and without the lane guard, `/GitPlan`, `/GitProtect` or the MCP server. It is generated from this repository by `directory/build_directory_package.py`; `directory/README.md` has the build and publish steps. For the lane guard, install the full package from this repository.
+
+</details>
+
 ![MAGOS](https://github.com/user-attachments/assets/4d450361-25b5-4d35-90d8-d5656bd496cb)
 
 ---

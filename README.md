@@ -137,6 +137,13 @@ python -X utf8 scripts/sync_hosts.py --host codex --host hermes --verify
 
 </details>
 
+<details>
+<summary><b>Claude Code 插件目录：只含说明的版本</b></summary>
+
+插件目录只接受未认证组织提交的 Markdown、JSON 与图片，不接受钩子、脚本和本地 MCP 服务，所以本仓库根目录的完整包不能原样提交。提交到插件目录的是另一个仓库 `UlyssesLeoLee/magos-directory` 的根目录：里面只有 Markdown、JSON、图标和 `LICENSE`，带 orchestrator skill 和七个命令，不带 lane guard、`/GitPlan`、`/GitProtect` 和 MCP 服务。它由 `directory/build_directory_package.py` 从本仓库生成，构建与发布步骤见 `directory/README.md`。要用 lane guard，请安装本仓库的完整包。
+
+</details>
+
 <img width="1254" height="1254" alt="MAGOS2" src="https://github.com/user-attachments/assets/4d450361-25b5-4d35-90d8-d5656bd496cb" />
 
 ---
