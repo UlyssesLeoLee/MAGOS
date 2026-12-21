@@ -1,60 +1,30 @@
 ---
 name: git-integrate
-description: "集成目标（仅限用户显式调用，写操作）；/git-integrate TARGET [--strategy] [--help]."
-license: Apache-2.0
+description: 安全集成指定 Agent Lane 或分支（先过 review / dependency / freshness 门禁）
+argument-hint: "<lane|branch> [--strategy auto|merge|squash|cherry-pick] [--lang <language>] [--help]"
 disable-model-invocation: true
-user-invocable: false
-metadata:
-  short-description: "集成目标；$git-integrate TARGET [--strategy] [--help]."
 ---
 
-# GitIntegrate
+Handle `--help` first, even if other arguments are present. `--lang <language>` never changes what you do; it only sets the language of everything you write back, this help included (Chinese when absent; translate the explanations but never flags, commands, or examples). Answer solely from the inline help below, then stop before any tool call, file read, skill load, or repository inspection. If the target is missing, or `--strategy` has a missing or unsupported value, show this help and ask for the required value before proceeding. For an unknown option, explain the error, show this help, and stop.
 
-Command adapter for the canonical `/GitIntegrate` command of the MAGOS (Multi-Agent Git Orchestrator) package. Use it only when the user explicitly invokes `/git-integrate` in Hermes or `$git-integrate` in Codex.
+## Inline help
 
-## Usage
+Usage: `/magos:git-integrate <lane-or-branch> [--strategy auto|merge|squash|cherry-pick] [--lang <language>] [--help]`
 
-- Hermes: `/git-integrate <lane|branch> [--strategy auto|merge|squash|cherry-pick] [--lang <language>] [--help]`
-- Codex: `$git-integrate <lane|branch> [--strategy auto|merge|squash|cherry-pick] [--lang <language>] [--help]`
-- `<lane|branch>`: Required source lane or branch to integrate.
+- `<lane-or-branch>`: Required source lane or branch to integrate.
 - `--strategy <value>`: Optional integration strategy. `auto` follows repository policy and reviewed acceptance shape (default); `merge` preserves accepted lane commits; `squash` delivers the lane as one commit when allowed; `cherry-pick` uses only accepted, dependency-safe commits.
 - `--lang <language>`: Language of the reply, as a name or code (for example `English`, `ja`); Chinese when absent. Command names, options, branch names, paths, SHAs, and status codes stay untranslated.
-- `--help`: Show this inline usage and argument description, then stop without inspecting or changing the repository.
+- `--help`: Show this help and stop without inspecting or changing the repository.
 - Default: Strategy `auto`; integration proceeds only after review, dependency, freshness, protection, and repository-policy gates pass.
 
-Examples: `/git-integrate agent/auth`, `$git-integrate agent/auth --strategy squash`, `$git-integrate <lane-or-branch> --lang English`, `$git-integrate --help`.
+Examples: `/magos:git-integrate agent/auth`, `/magos:git-integrate agent/auth --strategy squash`, `/magos:git-integrate <lane-or-branch> --lang English`, `/magos:git-integrate --help`.
 
-## Arguments
+For a normal invocation, run the Multi-Agent Git Orchestrator command `/GitIntegrate $ARGUMENTS`.
 
-- Codex: the arguments are the text that follows `$git-integrate` in the user's message.
-- Plugin installs prefix the name with the plugin name: `/magos:git-integrate` in Hermes, `$magos:git-integrate` in Codex; Claude Code hides this adapter and offers the command `/magos:GitIntegrate` instead. The arguments follow the name the same way.
-- Hermes: the arguments are the instruction Hermes appends after the skill content, introduced by "The user has provided the following instruction alongside the skill invocation:" (single command) or `User instruction:` (stacked commands). An empty instruction means no arguments.
+1. Load the orchestrator skill `magos:git-orchestrator` with the Skill tool and follow it; the `references/` files it names are in its own `references/` folder. In this plugin `/GitIntegrate` is invoked as `/magos:git-integrate`. Only if the skill cannot be loaded at all, tell the user, then continue read-only only: report observations, but do not mutate branches, worktrees, refs, or history.
+2. Execute `/GitIntegrate` exactly as defined in the skill's **Explicit Command Interface** and `references/commands.md`. Write every reply in the language selected by `--lang` (Chinese when absent).
+   Arguments (may be empty): $ARGUMENTS
+3. Inspect the current repository before giving any state-dependent advice.
+4. Before you write the final report, check the reply language again: it is the language selected by `--lang` (Chinese when absent), including headings, tables, and the closing summary.
 
-If `--help` is present, even with other arguments, answer from the inline Usage section above and stop before any tool call, file read, or repository inspection. If the source target or strategy value is missing or invalid, show this help and ask for a valid value; for an unknown option, explain the error and show this help. Do not inspect or change the repository in these error cases. Read the shared files below only for a normal invocation.
-
-## Explicit invocation only
-
-A semantic match or automatic skill selection is not authorization to write. Claude Code keeps the model from invoking this adapter through `disable-model-invocation: true` in its frontmatter, and Codex disables implicit selection for it through `agents/openai.yaml`; Hermes has no per-skill switch, so this rule applies there by instruction. An explicit invocation is the user's `/git-integrate` command (Hermes renders it as "The user has invoked the "git-integrate" skill" followed by the arguments) or `$git-integrate` in Codex. With a plugin install, the user's `/magos:git-integrate` (Hermes) or `$magos:git-integrate` (Codex) is the same explicit invocation; Claude Code hides this adapter, and there the user's `/magos:GitIntegrate` command is the explicit invocation. If this adapter was selected without such an invocation, do not integrate; offer the command instead.
-
-## Shared files
-
-This adapter belongs to the MAGOS package. The shared files are in the package root, two directories above this skill's directory:
-
-1. `../../SKILL.md`: shared orchestration rules and safety invariants.
-2. `../../references/commands.md` section **4. GitIntegrate**: command contract and integration gates.
-3. `../../references/reconnaissance.md` and `../../references/decision-matrix.md`: inspection steps and operation choice.
-4. `../../references/handoff-and-state.md`: lane record and integration receipt format.
-
-Locate them as follows:
-
-- Codex: resolve the paths relative to the directory that contains this `SKILL.md`.
-- Hermes: take the absolute path from the `[Skill directory: ...]` line (when the skill was loaded with `skill_view` instead of a slash command, from the `skill_dir` field it returns), go up two directories, and read the files with the file or terminal tool. The skill viewer rejects paths that contain `..`. Alternatively, load the skill `multi-agent-git-orchestrator` (`magos:git-orchestrator` under a Hermes plugin install) and view its files under `references/`.
-- Other hosts: resolve the paths relative to this file.
-
-Do not use `commands/*.md` for this adapter. Those files are Claude Code slash-command wrappers with Claude-specific loading steps.
-
-If `../../SKILL.md` or `../../references/commands.md` cannot be read, name the missing path, report that the MAGOS installation is incomplete, and stop without changing the repository.
-
-## Execution
-
-Execute the canonical `/GitIntegrate` command only when the user explicitly invoked this command skill. Check review, dependency, freshness, target protection, and repository policy before integration; stop if any gate fails. Never force-push or rewrite shared history. Ask for a target if none is provided. Reply in the language selected by `--lang` (Chinese when absent); never translate commands, options, branch names, paths, SHAs, or status codes. Remove `--lang` and its value from the arguments before parsing the rest.
+Safety default: write intent, but only after the skill is loaded and review, dependency, freshness, protected-branch, and repository-policy gates pass. If the skill could not be loaded, do not integrate; report what is missing. If any gate fails, stop and report the blocker. Never force-push or rewrite shared history. If no target is given, ask for one. Reply language: Chinese unless `--lang` selects another one; this includes the final report, however long the run was.

@@ -4,15 +4,21 @@
     "name": "Ulysses Leo Lee"
   },
   "metadata": {
-    "description": "Multi-Agent Git Orchestrator (MAGOS): branch and worktree coordination for coding agents, for Claude Code and Codex."
+    "description": "Multi-Agent Git Orchestrator (MAGOS): branch and worktree coordination for coding agents, as a skills-only Claude Code plugin."
   },
   "plugins": [
     {
       "name": "magos",
       "source": "./",
-      "description": "Multi-Agent Git Orchestrator: the orchestrator skill plus nine explicit Git commands (GitRecon, GitAnalyze, GitRecommend, GitIntegrate, GitCleanup, GitConverge, GitSweep, GitPlan, GitProtect).",
+      "description": "Multi-Agent Git Orchestrator: the orchestrator skill plus seven explicit Git command skills (git-recon, git-analyze, git-recommend, git-integrate, git-cleanup, git-converge, git-sweep). Skills only: no hooks, scripts or servers.",
       "category": "development",
-      "keywords": ["git", "worktree", "multi-agent", "branch", "merge"]
+      "keywords": [
+        "git",
+        "worktree",
+        "multi-agent",
+        "branch",
+        "merge"
+      ]
     }
   ]
 }
