@@ -16,8 +16,8 @@ coordination between coding agents. It ships Markdown only: no hooks, scripts, s
 Write commands preview by default, act only with `--apply`, and run only when you invoke them. Every command accepts `--help` and `--lang <language>`.
 
 The full MAGOS package (the lane guard, an MCP server, `/GitPlan`, `/GitProtect`, Codex and Hermes support, tests and
-the full documentation) is kept in the separate repository https://github.com/UlyssesLeoLee/magos-directory, as released in
-1.1.6.
+the full documentation) is maintained in the separate repository https://github.com/UlyssesLeoLee/magos-directory, which
+also builds this plugin.
 
 The lane guard is not part of this plugin. The full package in that repository includes it, with its own setup instructions.
 
