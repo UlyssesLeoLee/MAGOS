@@ -140,7 +140,7 @@ python -X utf8 scripts/sync_hosts.py --host codex --host hermes --verify
 <details>
 <summary><b>Claude Code 插件目录：只含说明的版本</b></summary>
 
-插件目录只接受未认证组织提交的 Markdown、JSON 与图片，不接受钩子、脚本和本地 MCP 服务，所以本仓库根目录的完整包不能原样提交。提交到插件目录的是另一个仓库 `UlyssesLeoLee/magos-directory` 的根目录：里面只有 Markdown、JSON、图标和 `LICENSE`，带 orchestrator skill 和七个命令，不带 lane guard、`/GitPlan`、`/GitProtect` 和 MCP 服务。它由 `directory/build_directory_package.py` 从本仓库生成，构建与发布步骤见 `directory/README.md`。要用 lane guard，请安装本仓库的完整包。
+插件目录只接受未认证组织提交的 Markdown、JSON 与图片，不接受钩子、脚本和本地 MCP 服务，所以本仓库根目录的完整包不能原样提交。提交到插件目录的是另一个仓库 `UlyssesLeoLee/magos-directory` 的根目录：里面只有 Markdown、JSON、图标和 `LICENSE`，全部内容都是 `skills/` 下的 skill（orchestrator 和七个命令），不带 lane guard、`/GitPlan`、`/GitProtect` 和 MCP 服务。它由 `directory/build_directory_package.py` 从本仓库生成，构建与发布步骤见 `directory/README.md`。要用 lane guard，请安装本仓库的完整包。
 
 </details>
 
@@ -1349,12 +1349,12 @@ Claude Code 也可以在终端里执行：`claude plugin marketplace add Ulysses
 从 1.0.1 起，每个发布都有标签 `v<版本号>`（见 `CHANGELOG.md`）；1.0.0 没有标签，不要安装或固定它；标签 `v1.0` 是插件化与改号之前的 3.4.0 版 Skill，不是插件版本，也不要固定到它。上面的命令跟随默认分支；要停留在某个版本：
 
 ```bash
-claude plugin marketplace add UlyssesLeoLee/MAGOS@v1.1.5    # 然后：claude plugin install magos@magos
-git clone --branch v1.1.5 https://github.com/UlyssesLeoLee/MAGOS ~/.claude/skills/magos
-hermes plugins install UlyssesLeoLee/MAGOS --ref <v1.1.5 的 40 位 commit SHA> --enable    # 已经安装过 MAGOS 时加 --force
+claude plugin marketplace add UlyssesLeoLee/MAGOS@v1.1.6    # 然后：claude plugin install magos@magos
+git clone --branch v1.1.6 https://github.com/UlyssesLeoLee/MAGOS ~/.claude/skills/magos
+hermes plugins install UlyssesLeoLee/MAGOS --ref <v1.1.6 的 40 位 commit SHA> --enable    # 已经安装过 MAGOS 时加 --force
 ```
 
-固定版本收不到之后的修复，包括守卫的安全修复：请关注 `CHANGELOG.md` 并移动固定点。标签的 commit SHA 是 `git ls-remote https://github.com/UlyssesLeoLee/MAGOS refs/tags/v1.1.5 "refs/tags/v1.1.5^{}"` 输出里 `refs/tags/v1.1.5^{}` 那一行的 SHA（没有这一行时取 `refs/tags/v1.1.5` 那一行）。Hermes 把带 `--ref` 的安装记为固定：`hermes plugins update magos` 会拒绝它，不带 `--ref` 的 `hermes plugins install UlyssesLeoLee/MAGOS --force` 会重装原来固定的提交。移动固定点用 `--ref <新的 SHA> --force --enable`；要重新跟随默认分支，先 `hermes plugins remove magos`，再 `hermes plugins install UlyssesLeoLee/MAGOS --enable`。细节以及如何固定 Codex 与同步脚本安装，见 `references/installation.md`。
+固定版本收不到之后的修复，包括守卫的安全修复：请关注 `CHANGELOG.md` 并移动固定点。标签的 commit SHA 是 `git ls-remote https://github.com/UlyssesLeoLee/MAGOS refs/tags/v1.1.6 "refs/tags/v1.1.6^{}"` 输出里 `refs/tags/v1.1.6^{}` 那一行的 SHA（没有这一行时取 `refs/tags/v1.1.6` 那一行）。Hermes 把带 `--ref` 的安装记为固定：`hermes plugins update magos` 会拒绝它，不带 `--ref` 的 `hermes plugins install UlyssesLeoLee/MAGOS --force` 会重装原来固定的提交。移动固定点用 `--ref <新的 SHA> --force --enable`；要重新跟随默认分支，先 `hermes plugins remove magos`，再 `hermes plugins install UlyssesLeoLee/MAGOS --enable`。细节以及如何固定 Codex 与同步脚本安装，见 `references/installation.md`。
 
 ### Claude Code：clone 到 Skill 目录
 
