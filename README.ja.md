@@ -137,6 +137,13 @@ python -X utf8 scripts/sync_hosts.py --host codex --host hermes --verify
 
 </details>
 
+<details>
+<summary><b>Claude Code プラグインディレクトリ：説明だけの版</b></summary>
+
+プラグインディレクトリは、認証されていない組織からは Markdown、JSON と画像だけを受け付け、フック、スクリプト、ローカル MCP サーバーを受け付けません。そのため、このリポジトリのルートにある完全なパッケージはそのままでは提出できません。ディレクトリに提出するのは別のリポジトリ `UlyssesLeoLee/magos-directory` のルートです。中身は Markdown、JSON、アイコンと `LICENSE` だけで、orchestrator skill と七つのコマンドを含み、lane guard、`/GitPlan`、`/GitProtect`、MCP サーバーは含みません。このリポジトリから `directory/build_directory_package.py` で生成します。ビルドと公開の手順は `directory/README.md` を参照してください。lane guard を使うには、このリポジトリの完全なパッケージをインストールしてください。
+
+</details>
+
 <img width="1254" height="1254" alt="MAGOS2" src="https://github.com/user-attachments/assets/4d450361-25b5-4d35-90d8-d5656bd496cb" />
 
 ---
