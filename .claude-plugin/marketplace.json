@@ -10,7 +10,7 @@
     {
       "name": "magos",
       "source": "./",
-      "description": "Multi-Agent Git Orchestrator: the orchestrator skill plus seven explicit Git command skills (git-recon, git-analyze, git-recommend, git-integrate, git-cleanup, git-converge, git-sweep). Skills only: no hooks, scripts or servers.",
+      "description": "Multi-Agent Git Orchestrator: the orchestrator skill plus seven explicit Git command skills (git-recon, git-analyze, git-recommend, git-integrate, git-cleanup, git-converge, git-sweep), as skills only.",
       "category": "development",
       "keywords": [
         "git",

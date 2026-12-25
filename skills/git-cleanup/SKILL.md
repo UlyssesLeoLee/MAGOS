@@ -18,11 +18,10 @@ Usage: `/magos:git-cleanup [--apply] [--lang <language>] [--help]`
 
 Examples: `/magos:git-cleanup`, `/magos:git-cleanup --apply`, `/magos:git-cleanup --lang English`, `/magos:git-cleanup --help`.
 
-For a normal invocation, run the Multi-Agent Git Orchestrator command `/GitCleanup $ARGUMENTS`.
+For a normal invocation, run the Multi-Agent Git Orchestrator command `/GitCleanup` with the arguments the user gave after the skill name.
 
 1. Load the orchestrator skill `magos:git-orchestrator` with the Skill tool and follow it; the `references/` files it names are in its own `references/` folder. In this plugin `/GitCleanup` is invoked as `/magos:git-cleanup`. Only if the skill cannot be loaded at all, tell the user, then continue read-only only: report observations, but do not mutate branches, worktrees, refs, or history.
 2. Execute `/GitCleanup` exactly as defined in the skill's **Explicit Command Interface** and `references/commands.md`. Write every reply in the language selected by `--lang` (Chinese when absent).
-   Arguments (may be empty): $ARGUMENTS
 3. Inspect the current repository before giving any state-dependent advice.
 4. Before you write the final report, check the reply language again: it is the language selected by `--lang` (Chinese when absent), including headings, tables, and the closing summary.
 

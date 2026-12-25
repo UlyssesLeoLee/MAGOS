@@ -1,7 +1,7 @@
 {
   "name": "magos",
-  "version": "1.1.7",
-  "description": "Multi-Agent Git Orchestrator (MAGOS): the orchestrator skill and seven explicit Git command skills (git-recon, git-analyze, git-recommend, git-integrate, git-cleanup, git-converge, git-sweep) that inspect, plan, integrate, clean up and converge branches and worktrees for coding agents. Skills only: no hooks, scripts or servers.",
+  "version": "1.1.8",
+  "description": "Multi-Agent Git Orchestrator (MAGOS): the orchestrator skill and seven explicit Git command skills (git-recon, git-analyze, git-recommend, git-integrate, git-cleanup, git-converge, git-sweep) that inspect, plan, integrate, clean up and converge branches and worktrees for coding agents.",
   "author": {
     "name": "Ulysses Leo Lee"
   },

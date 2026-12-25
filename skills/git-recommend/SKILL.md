@@ -18,11 +18,10 @@ Usage: `/magos:git-recommend [goal] [--remote] [--lang <language>] [--help]`
 
 Examples: `/magos:git-recommend`, `/magos:git-recommend 哪些分支应该先合并 --remote`, `/magos:git-recommend --lang English`, `/magos:git-recommend --help`.
 
-For a normal invocation, run the Multi-Agent Git Orchestrator command `/GitRecommend $ARGUMENTS`.
+For a normal invocation, run the Multi-Agent Git Orchestrator command `/GitRecommend` with the arguments the user gave after the skill name.
 
 1. Load the orchestrator skill `magos:git-orchestrator` with the Skill tool and follow it; the `references/` files it names are in its own `references/` folder. In this plugin `/GitRecommend` is invoked as `/magos:git-recommend`. Only if the skill cannot be loaded at all, tell the user, then continue read-only only: report observations, but do not mutate branches, worktrees, refs, or history.
 2. Execute `/GitRecommend` exactly as defined in the skill's **Explicit Command Interface** and `references/commands.md`. Write every reply in the language selected by `--lang` (Chinese when absent).
-   Arguments (may be empty): $ARGUMENTS
 3. Inspect the current repository before giving any state-dependent advice.
 4. Before you write the final report, check the reply language again: it is the language selected by `--lang` (Chinese when absent), including headings, tables, and the closing summary.
 

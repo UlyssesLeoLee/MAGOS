@@ -1,7 +1,7 @@
 # MAGOS (Multi-Agent Git Orchestrator)
 
 Skills-only Claude Code plugin: an orchestrator skill plus seven explicit Git command skills for branch and worktree
-coordination between coding agents. It ships Markdown only: no hooks, scripts, servers or downloads.
+coordination between coding agents. It ships Markdown only.
 
 | Command | Purpose |
 |---|---|
@@ -15,12 +15,11 @@ coordination between coding agents. It ships Markdown only: no hooks, scripts, s
 
 Write commands preview by default, act only with `--apply`, and run only when you invoke them. Every command accepts `--help` and `--lang <language>`.
 
-The full MAGOS package (the lane guard, an MCP server, `/GitPlan`, `/GitProtect`, Codex and Hermes support, tests and
-the full documentation) is maintained in the separate repository https://github.com/UlyssesLeoLee/magos-directory, which
-also builds this plugin.
+The orchestrator skill plans lanes before agents start: each lane names the files it will change, lanes that overlap
+are split or ordered, and finished lanes are converged and their branches and worktrees cleaned up.
 
-The lane guard is not part of this plugin. The full package in that repository includes it, with its own setup instructions.
-
-Changes are listed in `CHANGELOG.md`.
+The full MAGOS package (the lane guard that enforces lane plans, `/GitPlan`, `/GitProtect`, support for other agent hosts,
+tests and the full documentation) is maintained in the separate repository `UlyssesLeoLee/magos-directory`, which also
+builds this plugin.
 
 Licensed under Apache-2.0.

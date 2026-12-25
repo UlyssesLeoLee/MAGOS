@@ -18,11 +18,10 @@ Usage: `/magos:git-analyze <branch|worktree-path> [--remote] [--lang <language>]
 
 Examples: `/magos:git-analyze feature/auth`, `/magos:git-analyze feature/auth --remote`, `/magos:git-analyze <branch> --lang English`, `/magos:git-analyze --help`.
 
-For a normal invocation, run the Multi-Agent Git Orchestrator command `/GitAnalyze $ARGUMENTS`.
+For a normal invocation, run the Multi-Agent Git Orchestrator command `/GitAnalyze` with the arguments the user gave after the skill name.
 
 1. Load the orchestrator skill `magos:git-orchestrator` with the Skill tool and follow it; the `references/` files it names are in its own `references/` folder. In this plugin `/GitAnalyze` is invoked as `/magos:git-analyze`. Only if the skill cannot be loaded at all, tell the user, then continue read-only only: report observations, but do not mutate branches, worktrees, refs, or history.
 2. Execute `/GitAnalyze` exactly as defined in the skill's **Explicit Command Interface** and `references/commands.md`. Write every reply in the language selected by `--lang` (Chinese when absent).
-   Arguments (may be empty): $ARGUMENTS
 3. Inspect the current repository before giving any state-dependent advice.
 4. Before you write the final report, check the reply language again: it is the language selected by `--lang` (Chinese when absent), including headings, tables, and the closing summary.
 
