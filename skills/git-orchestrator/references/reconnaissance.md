@@ -150,7 +150,7 @@ Never delete/prune/reset automatically merely because the branch is old, behind,
 A local scan can only describe local refs. If remote-current truth materially affects advice:
 
 - identify the remote;
-- if authorized and appropriate, run the repository's normal fetch workflow (commonly `git fetch --prune`);
+- if authorized and appropriate, refresh remote-tracking refs the way the repository normally does;
 - re-run relevant ahead/behind checks afterward;
 - otherwise mark remote freshness as `local-only` or `unknown`.
 

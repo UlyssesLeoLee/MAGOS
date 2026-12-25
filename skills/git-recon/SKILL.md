@@ -17,12 +17,11 @@ Usage: `/magos:git-recon [--remote] [--lang <language>] [--help]`
 
 Examples: `/magos:git-recon`, `/magos:git-recon --remote`, `/magos:git-recon --lang English`, `/magos:git-recon --help`.
 
-For a normal invocation, run the Multi-Agent Git Orchestrator command `/GitRecon $ARGUMENTS`.
+For a normal invocation, run the Multi-Agent Git Orchestrator command `/GitRecon` with the arguments the user gave after the skill name.
 
 1. Load the orchestrator skill `magos:git-orchestrator` with the Skill tool and follow it; the `references/` files it names are in its own `references/` folder. In this plugin `/GitRecon` is invoked as `/magos:git-recon`. Only if the skill cannot be loaded at all, tell the user, then continue read-only only: report observations, but do not mutate branches, worktrees, refs, or history.
 2. Execute `/GitRecon` exactly as defined in the skill's **Explicit Command Interface** and `references/commands.md`. Write every reply in the language selected by `--lang` (Chinese when absent).
-   Arguments (may be empty): $ARGUMENTS
 3. Inspect the current repository before giving any state-dependent advice.
 4. Before you write the final report, check the reply language again: it is the language selected by `--lang` (Chinese when absent), including headings, tables, and the closing summary.
 
-Safety default (applies even if the skill fails to load): read-only. `--remote` only permits refreshing remote-tracking refs (e.g. `git fetch --prune`); never mutate branches, worktrees, or history. Reply language: Chinese unless `--lang` selects another one; this includes the final report, however long the run was.
+Safety default (applies even if the skill fails to load): read-only. `--remote` only permits refreshing remote-tracking refs; never mutate branches, worktrees, or history. Reply language: Chinese unless `--lang` selects another one; this includes the final report, however long the run was.

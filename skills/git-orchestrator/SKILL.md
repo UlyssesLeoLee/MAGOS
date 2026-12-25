@@ -4,7 +4,7 @@ description: "Automatically use for multi-agent or multi-worktree Git coordinati
 license: Apache-2.0
 compatibility: "Requires Git 2.30+ or harness-native workspace isolation; intended for Agent Skills-compatible coding agents."
 metadata:
-  version: "1.1.7"
+  version: "1.1.8"
   domain: "engineering-process"
   scope: "multi-agent-git"
 ---
@@ -63,7 +63,7 @@ Treat the following names as explicit invocation intents. The canonical command 
 | `/GitConverge` | `/magos:git-converge` |
 | `/GitSweep` | `/magos:git-sweep` |
 
-Install the package as the Claude Code plugin `magos`. This skill is `magos:git-orchestrator`, and the `references/` files it names sit in the `references/` folder next to this file. Each explicit command is a skill of the same plugin: `/magos:git-recon` runs `/GitRecon`, `/magos:git-analyze` runs `/GitAnalyze`, and so on for the other five; every command name in this file and in `references/commands.md` maps that way. See `references/commands.md` **Host Adapter Contract** for argument passing.
+In Claude Code this package is the plugin `magos`. This skill is `magos:git-orchestrator`, and the `references/` files it names sit in the `references/` folder next to this file. Each explicit command is a skill of the same plugin: `/magos:git-recon` runs `/GitRecon`, `/magos:git-analyze` runs `/GitAnalyze`, and so on for the other five; every command name in this file and in `references/commands.md` maps that way. See `references/commands.md` **Host Adapter Contract** for argument passing.
 
 | Command | 中文调用说明 | Default effect |
 |---|---|---|
@@ -78,7 +78,7 @@ Install the package as the Claude Code plugin `magos`. This skill is `magos:git-
 ### Command Semantics
 
 - **Explicit command wins over automatic mode selection.** `/GitRecon`/`/GitAnalyze`/`/GitRecommend` do not mutate repository topology by default.
-- `--remote` authorizes a remote-ref refresh when needed (for example `git fetch --prune`); it does not authorize branch/history mutation.
+- `--remote` authorizes a refresh of remote-tracking refs when needed; it does not authorize branch/history mutation.
 - `/GitRecommend` MUST run or reuse a **fresh** reconnaissance snapshot. A snapshot is stale if relevant HEADs, refs, worktree cleanliness, or integration target changed after observation.
 - `/GitIntegrate` is authorization to attempt a safe integration, not permission to bypass review, freshness, dependency, protected-branch, or repository-policy gates. If gates fail, stop and report the blocker rather than forcing integration.
 - `--strategy auto` is the default. Choose the repository-consistent strategy from observed evidence. A requested explicit strategy is still rejected if unsafe or incompatible with repository policy.
@@ -168,7 +168,7 @@ Git topology can prove commit ancestry; it cannot by itself prove business/seman
 Local reconnaissance does not prove remote freshness. Do not silently hide a network mutation inside a “read-only” survey.
 
 - If local state is sufficient, advise from local facts and mark remote freshness as unknown where relevant.
-- If the user asks for current remote truth, or an integration decision requires it, refresh remotes with the environment's authorized Git workflow (for example `git fetch --prune`) before final advice.
+- If the user asks for current remote truth, or an integration decision requires it, refresh remotes with the environment's authorized Git workflow before final advice.
 - If network access is unavailable, say the recommendation is based on local remote-tracking refs.
 
 ### Reconnaissance Output
@@ -339,11 +339,11 @@ Recommended integration: merge | squash-merge | cherry-pick <commits> | reject
 Never:
 
 - let parallel agents edit the same writable checkout;
-- bypass or edit repository safety configuration (`core.hooksPath`, `GIT_CONFIG_*`, `.git/hooks`) on your own: the user decides;
+- bypass or edit the repository's own safety checks or Git configuration on your own: the user decides;
 - give repository-specific branch/worktree advice without inspecting available state first;
 - recommend a branching model or branch restructure without first classifying the model the repository actually follows;
 - impose a long-lived branch model (for example gitflow-style) where the repository has none and no need was shown;
-- assert remote branch-protection settings that local Git cannot show;
+- assert remote branch-protection rules that local Git cannot show;
 - mutate/reset/delete/prune branches or worktrees during reconnaissance merely to make the topology cleaner;
 - infer that an old branch is disposable solely from age;
 - infer semantic independence solely from non-overlapping commit topology;

@@ -13,18 +13,17 @@ Usage: `/magos:git-converge <branch> [--apply] [--discard-ignored] [--lang <lang
 
 - `<branch>`: Required local branch that receives everything. Matched exactly (case-sensitive); it must not be `main`.
 - `--apply`: Merge every local branch's unique commits (`main` first) into `<branch>`, then delete the merged local branches and their clean worktrees so only `main` and `<branch>` remain. A conflict stops the command and deletes nothing. It never moves or deletes `main` and never touches remote branches.
-- `--discard-ignored`: With `--apply`, also allow removing worktrees that hold ignored files (for example `.env`). Without it those worktrees and their branches are kept.
+- `--discard-ignored`: With `--apply`, also allow removing worktrees that hold ignored files (for example local configuration files). Without it those worktrees and their branches are kept.
 - `--lang <language>`: Language of the reply, as a name or code (for example `English`, `ja`); Chinese when absent. Command names, options, branch names, paths, SHAs, and status codes stay untranslated.
 - `--help`: Show this help and stop without inspecting or changing the repository.
 - Default: Preview the merge plan, blocked items, and the expected final branch list, with every failed gate and blocker followed by the action that lifts it; nothing is changed.
 
 Examples: `/magos:git-converge agent/release`, `/magos:git-converge agent/release --apply`, `/magos:git-converge <branch> --lang English`, `/magos:git-converge --help`.
 
-For a normal invocation, run the Multi-Agent Git Orchestrator command `/GitConverge $ARGUMENTS`.
+For a normal invocation, run the Multi-Agent Git Orchestrator command `/GitConverge` with the arguments the user gave after the skill name.
 
 1. Load the orchestrator skill `magos:git-orchestrator` with the Skill tool and follow it; the `references/` files it names are in its own `references/` folder. In this plugin `/GitConverge` is invoked as `/magos:git-converge`. Only if the skill cannot be loaded at all, tell the user, then continue read-only only: report observations, but do not mutate branches, worktrees, refs, or history.
 2. Execute `/GitConverge` exactly as defined in the skill's **Explicit Command Interface** and `references/commands.md` section **6. GitConverge**. Write every reply in the language selected by `--lang` (Chinese when absent).
-   Arguments (may be empty): $ARGUMENTS
 3. Inspect the current repository before giving any state-dependent advice.
 4. Before you write the final report, check the reply language again: it is the language selected by `--lang` (Chinese when absent), including headings, tables, and the closing summary.
 
