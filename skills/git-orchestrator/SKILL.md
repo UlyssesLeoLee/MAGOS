@@ -4,7 +4,7 @@ description: "Automatically use for multi-agent or multi-worktree Git coordinati
 license: Apache-2.0
 compatibility: "Requires Git 2.30+ or harness-native workspace isolation; intended for Agent Skills-compatible coding agents."
 metadata:
-  version: "1.1.8"
+  version: "1.1.9"
   domain: "engineering-process"
   scope: "multi-agent-git"
 ---
@@ -80,13 +80,13 @@ In Claude Code this package is the plugin `magos`. This skill is `magos:git-orch
 - **Explicit command wins over automatic mode selection.** `/GitRecon`/`/GitAnalyze`/`/GitRecommend` do not mutate repository topology by default.
 - `--remote` authorizes a refresh of remote-tracking refs when needed; it does not authorize branch/history mutation.
 - `/GitRecommend` MUST run or reuse a **fresh** reconnaissance snapshot. A snapshot is stale if relevant HEADs, refs, worktree cleanliness, or integration target changed after observation.
-- `/GitIntegrate` is authorization to attempt a safe integration, not permission to bypass review, freshness, dependency, protected-branch, or repository-policy gates. If gates fail, stop and report the blocker rather than forcing integration.
+- `/GitIntegrate` is approval to attempt a safe integration, not permission to bypass review, freshness, dependency, protected-branch, or repository-policy gates. If gates fail, stop and report the blocker rather than forcing integration.
 - `--strategy auto` is the default. Choose the repository-consistent strategy from observed evidence. A requested explicit strategy is still rejected if unsafe or incompatible with repository policy.
 - `/GitCleanup` without `--apply` MUST NOT delete, prune, reset, force-delete, or rewrite anything.
 - `/GitCleanup --apply` may remove only candidates that are clean (as `references/commands.md` section 6 defines it), not in progress, free of ignored files, fully integrated or otherwise explicitly disposable, have no active owner/dependent lane (a linked worktree whose owner is not recorded stays `UNKNOWN`), and contain no unique unpreserved work. It never touches `main`, the integration target, or the invoking worktree, and never runs a repository-wide `git worktree prune`. Never use forced deletion merely to make cleanup succeed.
 - `/GitConverge` without `--apply` MUST NOT merge, switch, delete, prune, or fetch anything.
 - `/GitConverge <branch> --apply` is the user's explicit acceptance of the source tips in the plan that run records and reports (or in an earlier GitConverge preview in the same conversation). That acceptance stands in for per-lane review of exactly those tips; it is not permission to write any branch other than `<branch>`, to move, reset, or delete `main`, to push or delete remote branches, to touch a worktree with an active owner (`references/commands.md` section 6), or to bypass the gates in `references/commands.md` section 6. If a gate fails, stop and report; never force.
-- `/GitSweep` without `--apply` MUST NOT merge, switch, delete, prune, fetch, or contact the network. `/GitSweep <branch> --apply` is `/GitConverge <branch> --apply` (same acceptance, gates, and local deletion rules) followed by deletion of remote branches already merged into a branch the remote keeps; for GitSweep, that acceptance also covers the remote deletions in its recorded plan, which the GitConverge rule above excludes, and, with `--push`, the publish of `<branch>`. It is the only command allowed to delete remote branches, one named branch at a time with `git push --recurse-submodules=no --force-with-lease=<ref>:<sha> <remote> :<ref>`. It is also the only command that pushes commits, and only with `--push`: one fast-forward `git push --recurse-submodules=no --no-follow-tags <remote> refs/heads/<branch>:refs/heads/<branch>` after the converge phase, never forced, never `--no-verify`, and refused when the live remote branch is not an ancestor of the local one, when `<branch>` is `main` or the remote default, when the converge phase stopped or its validation failed, or when the remote sweep is `UNKNOWN`; without `--apply` the preview only predicts it. It never pushes other commits or tags, never force-pushes, never lets a push reach a repository other than `<remote>` or recurse into submodules, runs every git command as an argument list and never as a shell string, never deletes the remote default, `main`, the target's remote branch, or a branch with a long-lived role, and deletes nothing remote when the converge phase stopped. Its preview ends with a readiness verdict (`ONE_SHOT`, `PARTIAL` or `BLOCKED`), a recommended command that carries exactly the flags that lift something, and the remaining items with their remedies; its apply report ends with the run state `COMPLETE` or `PARTIAL` and, for `PARTIAL`, a `Next preview:` line and a `Next command:` line. See `references/commands.md` section 7.
+- `/GitSweep` without `--apply` MUST NOT merge, switch, delete, prune, fetch, or contact the remote. `/GitSweep <branch> --apply` is `/GitConverge <branch> --apply` (same acceptance, gates, and local deletion rules) followed by deletion of remote branches already merged into a branch the remote keeps; for GitSweep, that acceptance also covers the remote deletions in its recorded plan, which the GitConverge rule above excludes, and, with `--push`, the publish of `<branch>`. It is the only command allowed to delete remote branches, one named branch at a time with `git push --recurse-submodules=no --force-with-lease=<ref>:<sha> <remote> :<ref>`. It is also the only command that pushes commits, and only with `--push`: one fast-forward `git push --recurse-submodules=no --no-follow-tags <remote> refs/heads/<branch>:refs/heads/<branch>` after the converge phase, never forced, never the option that skips verification, and refused when the live remote branch is not an ancestor of the local one, when `<branch>` is `main` or the remote default, when the converge phase stopped or its validation failed, or when the remote sweep is `UNKNOWN`; without `--apply` the preview only predicts it. It never pushes other commits or tags, never force-pushes, never lets a push reach a repository other than `<remote>` or recurse into submodules, runs every git command as an argument list and never as a shell string, never deletes the remote default, `main`, the target's remote branch, or a branch with a long-lived role, and deletes nothing remote when the converge phase stopped. Its preview ends with a readiness verdict (`ONE_SHOT`, `PARTIAL` or `BLOCKED`), a recommended command that carries exactly the flags that lift something, and the remaining items with their remedies; its apply report ends with the run state `COMPLETE` or `PARTIAL` and, for `PARTIAL`, a `Next preview:` line and a `Next command:` line. See `references/commands.md` section 7.
 - All seven commands accept `--lang <language>`: it sets the language of every reply (Chinese when absent) and never translates command names, options, branch or worktree names, paths, SHAs, or status codes. See `references/commands.md`.
 - When a target name is ambiguous between a branch and worktree, resolve it from observed repository state; if ambiguity materially changes the action and cannot be resolved safely, report the ambiguity instead of guessing.
 
@@ -145,7 +145,7 @@ git symbolic-ref --quiet --short refs/remotes/origin/HEAD
 
 For each relevant linked worktree, inspect its local state with `git -C <path> status --porcelain=v1 --branch --untracked-files=normal` (without the flag, `status.showUntrackedFiles=no` hides untracked files).
 
-Do not assume `main` is the integration target. Infer it from repository policy/configuration or clearly report uncertainty.
+Do not assume `main` is the integration target. Infer it from repository policy or clearly report uncertainty.
 
 ### Deep Scan
 
@@ -165,11 +165,11 @@ Git topology can prove commit ancestry; it cannot by itself prove business/seman
 
 ### Remote Freshness
 
-Local reconnaissance does not prove remote freshness. Do not silently hide a network mutation inside a “read-only” survey.
+Local reconnaissance does not prove remote freshness. Do not silently hide a remote mutation inside a “read-only” survey.
 
 - If local state is sufficient, advise from local facts and mark remote freshness as unknown where relevant.
-- If the user asks for current remote truth, or an integration decision requires it, refresh remotes with the environment's authorized Git workflow before final advice.
-- If network access is unavailable, say the recommendation is based on local remote-tracking refs.
+- If the user asks for current remote truth, or an integration decision requires it, refresh remotes the way the repository normally does before final advice.
+- If the remote cannot be reached, say the recommendation is based on local remote-tracking refs.
 
 ### Reconnaissance Output
 
@@ -223,7 +223,7 @@ agent/<task-id>-<short-name>
 
 Fallback when no native isolation exists:
 
-```bash
+```text
 git worktree add <path> -b agent/<task-id>-<short-name> <base-branch>
 ```
 
@@ -252,7 +252,7 @@ Resolve conflicts in the lane, then re-run validation.
 
 ## 7. Validation and Independent Review
 
-A lane is not `READY` until required build/test/lint/type/security checks pass and the diff contains no accidental scope, secrets, generated junk, or environment artifacts.
+A lane is not `READY` until required build/test/lint/type/security checks pass and the diff contains no accidental scope, private data, generated junk, or machine-specific files.
 
 For non-trivial work, separate:
 
@@ -339,7 +339,7 @@ Recommended integration: merge | squash-merge | cherry-pick <commits> | reject
 Never:
 
 - let parallel agents edit the same writable checkout;
-- bypass or edit the repository's own safety checks or Git configuration on your own: the user decides;
+- bypass or edit the repository's own safety checks or Git options on your own: the user decides;
 - give repository-specific branch/worktree advice without inspecting available state first;
 - recommend a branching model or branch restructure without first classifying the model the repository actually follows;
 - impose a long-lived branch model (for example gitflow-style) where the repository has none and no need was shown;
