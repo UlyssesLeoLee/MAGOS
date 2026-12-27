@@ -46,7 +46,7 @@ The package carries one version number, the plugin version (`.claude-plugin/plug
 
 Repository-specific Git advice is unsafe when based only on conversation assumptions. v3.2 adds a non-destructive reconnaissance mode that inventories worktrees, local branches, upstream tracking, dirtiness, ancestry, ahead/behind state, and overlap before recommending operations.
 
-The survey uses stable Git plumbing/porcelain intended for machine consumption where practical (`git worktree list --porcelain`, `git for-each-ref`, `git rev-list --left-right --count`, and `git merge-base`). It deliberately separates local read-only observation from remote refresh: fetching changes remote-tracking refs and is therefore performed only when current remote truth materially affects the decision and the environment permits it.
+The survey uses stable Git plumbing/porcelain intended for machine consumption where practical (`git worktree list --porcelain`, `git for-each-ref`, `git rev-list --left-right --count`, and `git merge-base`). It deliberately separates local read-only observation from remote refresh: fetching changes remote-tracking refs and is therefore performed only when current remote truth materially affects the decision and the user permits it.
 
 The advice model distinguishes **observed**, **recorded**, **inferred**, and **unknown** facts so an agent does not invent branch ownership or semantic dependencies from topology alone.
 
